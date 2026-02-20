@@ -38,7 +38,7 @@ const socialMediaPostingRoutes = require('./routes/socialMediaPosting');
 const wordpressRoutes = require('./routes/wordpress');
 
 const app = express();
-const PORT = parseInt(String(process.env.PORT || '3500').trim(), 10);
+const PORT = parseInt(String(process.env.PORT || '3600').trim(), 10);
 
 // =============================================================================
 // SECURITY MIDDLEWARE
@@ -53,7 +53,7 @@ app.use(helmet({
 // CORS configuration - restrict to allowed origins
 const allowedOrigins = process.env.ALLOWED_ORIGINS 
     ? process.env.ALLOWED_ORIGINS.split(',').map(origin => origin.trim())
-    : ['http://localhost:3500'];
+    : ['http://localhost:3600'];
 
 app.use(cors({
     origin: function(origin, callback) {

@@ -7,7 +7,7 @@ const data = JSON.stringify({
 
 const options = {
     hostname: 'localhost',
-    port: 3500,
+    port: 3600,
     path: '/api/blog/generate',
     method: 'POST',
     headers: {

@@ -7,7 +7,7 @@ class LinkedInService {
         this.accessToken = process.env.LINKEDIN_ACCESS_TOKEN;
         this.baseURL = 'https://api.linkedin.com/v2';
         this.oauthBaseURL = 'https://www.linkedin.com/oauth/v2';
-        this.redirectUri = process.env.LINKEDIN_REDIRECT_URI || 'http://localhost:3500/callback';
+        this.redirectUri = process.env.LINKEDIN_REDIRECT_URI || 'http://localhost:3600/callback';
         
         console.log('🔍 LinkedIn Service Initialization:');
         console.log('Client ID:', this.clientId ? '✅ SET' : '❌ NOT SET');

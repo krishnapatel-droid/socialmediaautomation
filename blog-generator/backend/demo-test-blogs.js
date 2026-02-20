@@ -7,7 +7,7 @@
 
 const axios = require('axios');
 
-const BASE_URL = 'http://localhost:3500';
+const BASE_URL = 'http://localhost:3600';
 
 // 10 Different Test Topics covering various categories
 const TEST_TOPICS = [

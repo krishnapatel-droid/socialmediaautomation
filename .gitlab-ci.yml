@@ -89,14 +89,14 @@ test:
     - |
       $env:OPENAI_API_KEY = "test-key"
       $env:FREEPIK_API_KEY = "test-key"
-      $env:PORT = "3500"
+      $env:PORT = "3600"
       $env:NODE_ENV = "test"
       $serverProcess = Start-Process -FilePath "node" -ArgumentList "backend/server.js" -PassThru -NoNewWindow
       Write-Host "Server starting (PID: $($serverProcess.Id))..."
       Start-Sleep -Seconds 8
     - |
       try {
-        $response = Invoke-WebRequest -Uri "http://localhost:3500/health" -UseBasicParsing -TimeoutSec 10
+        $response = Invoke-WebRequest -Uri "http://localhost:3600/health" -UseBasicParsing -TimeoutSec 10
         $body = $response.Content
         Write-Host "Health response: $body"
         if ($body -match '"status"\s*:\s*"OK"') {
@@ -152,7 +152,8 @@ deploy:
         echo '--- Installing dependencies ---'
         npm ci --omit=dev
         echo '--- Restarting application ---'
-        pm2 restart blog-generator 2>/dev/null || pm2 start backend/server.js --name blog-generator
+        export PORT=3600
+        pm2 restart blog-generator-krishna 2>/dev/null || pm2 start backend/server.js --name blog-generator-krishna --env production
         pm2 save
         echo '--- Deployment complete ---'
       "@
