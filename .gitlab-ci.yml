@@ -125,9 +125,9 @@ deploy:
   dependencies: []
   script:
     - |
-      if (-not $env:DEPLOY_SSH_KEY -or $env:DEPLOY_SSH_KEY -like "PLACEHOLDER*") {
-        Write-Host "DEPLOY_SSH_KEY not configured yet." -ForegroundColor Yellow
-        Write-Host "Set it in GitLab > Settings > CI/CD > Variables"
+      if (-not $env:DEPLOY_SSH_KEY -or -not (Test-Path $env:DEPLOY_SSH_KEY)) {
+        Write-Host "DEPLOY_SSH_KEY not configured or file not found." -ForegroundColor Yellow
+        Write-Host "Set it as a File-type variable in GitLab > Settings > CI/CD > Variables"
         exit 1
       }
       if (-not $env:DEPLOY_HOST -or $env:DEPLOY_HOST -like "PLACEHOLDER*") {
@@ -136,8 +136,7 @@ deploy:
       }
     - Write-Host "Preparing SSH key..."
     - |
-      $keyFile = Join-Path $env:TEMP "deploy_key_$($env:CI_JOB_ID)"
-      [System.IO.File]::WriteAllText($keyFile, ($env:DEPLOY_SSH_KEY -replace "`r`n", "`n"))
+      $keyFile = $env:DEPLOY_SSH_KEY
       & icacls $keyFile /inheritance:r /grant:r "${env:USERNAME}:(R)" | Out-Null
     - Write-Host "Deploying to $env:DEPLOY_HOST..."
     - |
@@ -157,9 +156,7 @@ deploy:
         pm2 save
         echo '--- Deployment complete ---'
       "@
-    - |
-      Remove-Item -Path $keyFile -Force -ErrorAction SilentlyContinue
-      Write-Host "Deploy finished successfully."
+    - Write-Host "Deploy finished successfully."
   only:
     - dev
     - dev-main
