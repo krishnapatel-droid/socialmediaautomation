@@ -18,6 +18,8 @@ cache:
 lint:
   stage: lint
   image: node:20-alpine
+  tags:
+    - docker
   before_script:
     - apk add --no-cache python3 make g++ vips-dev
   script:
@@ -60,6 +62,8 @@ lint:
 build:
   stage: build
   image: node:20-alpine
+  tags:
+    - docker
   dependencies:
     - lint
   before_script:
@@ -75,6 +79,8 @@ build:
 test:
   stage: test
   image: node:20-alpine
+  tags:
+    - docker
   dependencies:
     - lint
   before_script:
@@ -109,6 +115,8 @@ test:
 deploy:
   stage: deploy
   image: alpine:latest
+  tags:
+    - docker
   dependencies: []
   before_script:
     - apk add --no-cache openssh-client
