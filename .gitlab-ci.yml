@@ -116,7 +116,7 @@ test:
     - Write-Host "Test passed."
 
 # ---------------------------------------------------------------------------
-# DEPLOY — SSH into production server, pull latest, restart with PM2
+# DEPLOY — SSH into server, pull latest code, restart with PM2
 # ---------------------------------------------------------------------------
 deploy:
   stage: deploy
@@ -125,26 +125,44 @@ deploy:
   dependencies: []
   script:
     - |
-      if (-not $env:DEPLOY_SSH_KEY) {
-        Write-Host "DEPLOY_SSH_KEY not set — skipping deploy." -ForegroundColor Yellow
-        exit 0
+      if (-not $env:DEPLOY_SSH_KEY -or $env:DEPLOY_SSH_KEY -like "PLACEHOLDER*") {
+        Write-Host "DEPLOY_SSH_KEY not configured yet." -ForegroundColor Yellow
+        Write-Host "Set it in GitLab > Settings > CI/CD > Variables"
+        exit 1
       }
+      if (-not $env:DEPLOY_HOST -or $env:DEPLOY_HOST -like "PLACEHOLDER*") {
+        Write-Host "DEPLOY_HOST not configured yet." -ForegroundColor Yellow
+        exit 1
+      }
+    - Write-Host "Preparing SSH key..."
     - |
-      $keyFile = "$env:TEMP\deploy_key"
-      $env:DEPLOY_SSH_KEY | Set-Content -Path $keyFile -NoNewline
+      $keyFile = Join-Path $env:TEMP "deploy_key_$($env:CI_JOB_ID)"
+      [System.IO.File]::WriteAllText($keyFile, ($env:DEPLOY_SSH_KEY -replace "`r`n", "`n"))
       & icacls $keyFile /inheritance:r /grant:r "${env:USERNAME}:(R)" | Out-Null
+    - Write-Host "Deploying to $env:DEPLOY_HOST..."
     - |
-      ssh -i $keyFile -o StrictHostKeyChecking=no "${env:DEPLOY_USER}@${env:DEPLOY_HOST}" @"
-        cd /var/www/social-media-automation/blog-generator &&
-        git pull origin dev-main &&
-        npm ci --omit=dev &&
-        pm2 restart blog-generator || pm2 start backend/server.js --name blog-generator --env production &&
-        pm2 save &&
-        echo 'Deployment complete.'
+      $deployPath = if ($env:DEPLOY_PATH) { $env:DEPLOY_PATH } else { "/var/www/social-media-automation" }
+      $branch = $env:CI_COMMIT_REF_NAME
+      ssh -i $keyFile -o StrictHostKeyChecking=no -o BatchMode=yes "${env:DEPLOY_USER}@${env:DEPLOY_HOST}" @"
+        set -e
+        echo '--- Pulling latest from $branch ---'
+        cd $deployPath/blog-generator
+        git fetch origin $branch
+        git reset --hard origin/$branch
+        echo '--- Installing dependencies ---'
+        npm ci --omit=dev
+        echo '--- Restarting application ---'
+        pm2 restart blog-generator 2>/dev/null || pm2 start backend/server.js --name blog-generator
+        pm2 save
+        echo '--- Deployment complete ---'
       "@
-    - Remove-Item -Path $keyFile -Force -ErrorAction SilentlyContinue
+    - |
+      Remove-Item -Path $keyFile -Force -ErrorAction SilentlyContinue
+      Write-Host "Deploy finished successfully."
   only:
+    - dev
     - dev-main
+    - main
   environment:
     name: production
   when: manual
