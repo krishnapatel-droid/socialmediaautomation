@@ -1,0 +1,133 @@
+stages:
+  - lint
+  - build
+  - test
+  - deploy
+
+variables:
+  APP_DIR: blog-generator
+
+cache:
+  key: "${CI_COMMIT_REF_SLUG}-modules"
+  paths:
+    - $APP_DIR/node_modules/
+
+# ---------------------------------------------------------------------------
+# LINT — syntax check all JS files + validate required env vars
+# ---------------------------------------------------------------------------
+lint:
+  stage: lint
+  image: node:20-alpine
+  before_script:
+    - apk add --no-cache python3 make g++ vips-dev
+  script:
+    - cd $APP_DIR
+    - npm ci
+    - echo "Checking backend JavaScript syntax..."
+    - |
+      find backend -name "*.js" | while read f; do
+        node --check "$f" || exit 1
+      done
+    - echo "Checking frontend module syntax..."
+    - |
+      find js -name "*.js" -not -path "*/node_modules/*" | while read f; do
+        node --check "$f" 2>/dev/null || echo "WARN: $f uses ES modules (expected)"
+      done
+    - echo "Validating required environment variables..."
+    - |
+      node -e "
+        const required = ['OPENAI_API_KEY', 'FREEPIK_API_KEY'];
+        const missing = required.filter(k => !process.env[k]);
+        if (missing.length) {
+          console.error('Missing required CI variables: ' + missing.join(', '));
+          console.error('Add them in GitLab > Settings > CI/CD > Variables');
+          process.exit(1);
+        }
+        console.log('All required environment variables present.');
+      "
+    - echo "Lint passed."
+  variables:
+    OPENAI_API_KEY: $OPENAI_API_KEY
+    FREEPIK_API_KEY: $FREEPIK_API_KEY
+  artifacts:
+    paths:
+      - $APP_DIR/node_modules/
+    expire_in: 1 hour
+
+# ---------------------------------------------------------------------------
+# BUILD — install production deps and verify the app is buildable
+# ---------------------------------------------------------------------------
+build:
+  stage: build
+  image: node:20-alpine
+  dependencies:
+    - lint
+  before_script:
+    - apk add --no-cache vips-dev
+  script:
+    - cd $APP_DIR
+    - npm run build
+    - echo "Build complete."
+
+# ---------------------------------------------------------------------------
+# TEST — boot the server and verify health endpoint responds
+# ---------------------------------------------------------------------------
+test:
+  stage: test
+  image: node:20-alpine
+  dependencies:
+    - lint
+  before_script:
+    - apk add --no-cache curl vips-dev
+  script:
+    - cd $APP_DIR
+    - |
+      OPENAI_API_KEY=test-key \
+      FREEPIK_API_KEY=test-key \
+      PORT=3500 \
+      NODE_ENV=test \
+      node backend/server.js &
+    - SERVER_PID=$!
+    - echo "Waiting for server to start (PID $SERVER_PID)..."
+    - sleep 5
+    - |
+      HEALTH=$(curl -sf http://localhost:3500/health || echo "FAILED")
+      echo "Health response: $HEALTH"
+      if echo "$HEALTH" | grep -q '"status":"OK"'; then
+        echo "Health check passed."
+      else
+        echo "Health check FAILED."
+        kill $SERVER_PID 2>/dev/null
+        exit 1
+      fi
+    - kill $SERVER_PID 2>/dev/null
+    - echo "Server started and responded successfully."
+
+# ---------------------------------------------------------------------------
+# DEPLOY — SSH into production server, pull latest, restart with PM2
+# ---------------------------------------------------------------------------
+deploy:
+  stage: deploy
+  image: alpine:latest
+  dependencies: []
+  before_script:
+    - apk add --no-cache openssh-client
+    - eval $(ssh-agent -s)
+    - echo "$DEPLOY_SSH_KEY" | tr -d '\r' | ssh-add -
+    - mkdir -p ~/.ssh
+    - echo "$DEPLOY_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+  script:
+    - |
+      ssh $DEPLOY_USER@$DEPLOY_HOST "
+        cd /var/www/social-media-automation/blog-generator &&
+        git pull origin dev-main &&
+        npm ci --omit=dev &&
+        pm2 restart blog-generator || pm2 start backend/server.js --name blog-generator --env production &&
+        pm2 save &&
+        echo 'Deployment complete.'
+      "
+  only:
+    - dev-main
+  environment:
+    name: production
+  when: manual

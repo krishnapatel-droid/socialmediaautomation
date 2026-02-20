@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Blog Generator</title>
+    <meta name="description" content="Generate high-quality blog posts and social media content with AI. Create engaging content from custom topics or trending news.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/styles.css?v=5.0">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body>
+    <!-- Toast Notifications Container -->
+    <div class="toast-container" id="toastContainer"></div>
+    
+    <div class="container">
+        <header class="header">
+            <div class="header-content">
+                <div class="header-text">
+                    <h1>AI Blog Generator</h1>
+                    <p>Generate high-quality blog posts and social media content from custom topics or trending news with our advanced AI technology.</p>
+                </div>
+                <div class="header-actions">
+                    <button id="startNewBtn" class="btn btn-start-new" title="Start fresh with a new blog/content">
+                        <i class="fas fa-plus-circle"></i>
+                        <span>Start New</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <main class="main-content">
+            <!-- Progress Indicator -->
+            <section class="progress-indicator">
+                <div class="step-indicators">
+                    <div class="step-indicator active" id="step1Indicator">
+                        <div class="step-number">1</div>
+                        <div class="step-label">Content Type</div>
+                    </div>
+                    <div class="step-connector" id="connector1"></div>
+                    <div class="step-indicator" id="step2Indicator">
+                        <div class="step-number">2</div>
+                        <div class="step-label">Platforms</div>
+                    </div>
+                    <div class="step-connector" id="connector2"></div>
+                    <div class="step-indicator" id="step3Indicator">
+                        <div class="step-number">3</div>
+                        <div class="step-label">Topic</div>
+                    </div>
+                    <div class="step-connector" id="connector3"></div>
+                    <div class="step-indicator" id="step4Indicator">
+                        <div class="step-number">4</div>
+                        <div class="step-label">Generate</div>
+                    </div>
+                    <div class="step-connector" id="connector4"></div>
+                    <div class="step-indicator" id="step5Indicator">
+                        <div class="step-number">5</div>
+                        <div class="step-label">Images</div>
+                    </div>
+                    <div class="step-connector" id="connector5"></div>
+                    <div class="step-indicator" id="step6Indicator">
+                        <div class="step-number">6</div>
+                        <div class="step-label">Templates</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Step 1: Content Type Selection -->
+            <section class="content-type-selection">
+                <h2>Choose Content Types</h2>
+                <p>Select what type of content you want to generate</p>
+                <div class="content-type-grid">
+                    <div class="content-type-card">
+                        <input type="checkbox" id="blogType" name="contentTypes" value="blog">
+                        <label for="blogType">
+                            <i class="fas fa-newspaper"></i>
+                            <h3>Blog Posts</h3>
+                            <p>Long-form, SEO-optimized blog content</p>
+                            <div class="card-features">
+                                <span class="feature">SEO Optimized</span>
+                                <span class="feature">500-2000 words</span>
+                            </div>
+                        </label>
+                    </div>
+                    <div class="content-type-card">
+                        <input type="checkbox" id="socialType" name="contentTypes" value="social">
+                        <label for="socialType">
+                            <i class="fas fa-share-alt"></i>
+                            <h3>Social Media</h3>
+                            <p>Platform-specific social media posts</p>
+                            <div class="card-features">
+                                <span class="feature">Hashtags included</span>
+                                <span class="feature">Platform optimized</span>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+                <button id="continueToPlatforms" class="btn btn-primary btn-lg continue-btn" style="display: none;">
+                    <i class="fas fa-arrow-right"></i> Continue
+                </button>
+            </section>
+
+            <!-- Step 2: Platform Selection -->
+            <section class="platform-selection" id="platformSelectionSection" style="display: none;">
+                <h2>Choose Platforms</h2>
+                <p>Select the platforms where your content will be published</p>
+                <div class="platform-grid">
+                    <div class="platform-card">
+                        <input type="checkbox" id="twitterPlatform" name="platforms" value="twitter">
+                        <label for="twitterPlatform">
+                            <i class="fab fa-twitter"></i>
+                            <h3>Twitter</h3>
+                            <p>Short, engaging tweets</p>
+                            <span class="platform-limit">200 chars</span>
+                        </label>
+                    </div>
+                    <div class="platform-card">
+                        <input type="checkbox" id="facebookPlatform" name="platforms" value="facebook">
+                        <label for="facebookPlatform">
+                            <i class="fab fa-facebook"></i>
+                            <h3>Facebook</h3>
+                            <p>Community-focused posts</p>
+                            <span class="platform-limit">500 chars</span>
+                        </label>
+                    </div>
+                    <div class="platform-card">
+                        <input type="checkbox" id="instagramPlatform" name="platforms" value="instagram">
+                        <label for="instagramPlatform">
+                            <i class="fab fa-instagram"></i>
+                            <h3>Instagram</h3>
+                            <p>Visual storytelling</p>
+                            <span class="platform-limit">400 chars</span>
+                        </label>
+                    </div>
+                    <div class="platform-card">
+                        <input type="checkbox" id="linkedinPlatform" name="platforms" value="linkedin">
+                        <label for="linkedinPlatform">
+                            <i class="fab fa-linkedin"></i>
+                            <h3>LinkedIn</h3>
+                            <p>Professional content</p>
+                            <span class="platform-limit">800 chars</span>
+                        </label>
+                    </div>
+                </div>
+                <button id="continueToTopics" class="btn btn-primary btn-lg continue-btn" style="display: none;">
+                    <i class="fas fa-arrow-right"></i> Continue to Topic Selection
+                </button>
+            </section>
+
+            <!-- Step 3: Topic Selection -->
+            <section class="topic-selection" id="topicSelectionSection" style="display: none;">
+                <h2>Choose Your Topic Source</h2>
+                <div class="radio-group">
+                    <label class="radio-option">
+                        <input type="radio" name="topicChoice" value="custom" checked>
+                        <span class="radio-custom"></span>
+                        <i class="fas fa-edit"></i>
+                        <span>Custom Topic</span>
+                    </label>
+                    <label class="radio-option">
+                        <input type="radio" name="topicChoice" value="trending">
+                        <span class="radio-custom"></span>
+                        <i class="fas fa-chart-line"></i>
+                        <span>Trending Topic</span>
+                    </label>
+                </div>
+            </section>
+
+            <!-- Custom Topic Form -->
+            <section class="form-section" id="customForm" style="display: none;">
+                <h3 id="customFormTitle">Custom Topic Details</h3>
+                <form id="customTopicForm">
+                    <div class="form-group">
+                        <label id="customTopicLabel" for="customTopic">Content Topic *</label>
+                        <input type="text" id="customTopic" placeholder="Enter your topic" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="keyPoints">Key Points (Optional)</label>
+                        <textarea id="keyPoints" placeholder="Enter key points (one per line)" rows="4"></textarea>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="keywords">Keywords (Optional)</label>
+                        <input type="text" id="keywords" placeholder="Enter keywords separated by commas">
+                    </div>
+                    
+                    <!-- Blog-specific options -->
+                    <div class="form-group blog-only">
+                        <label for="customBlogLength">Blog Length *</label>
+                        <select id="customBlogLength">
+                            <option value="">Select blog length</option>
+                            <option value="short">Short (500-800 words)</option>
+                            <option value="medium">Medium (800-1200 words)</option>
+                            <option value="long">Long (1200-2000 words)</option>
+                        </select>
+                    </div>
+                    
+                    <!-- AI Model Selection -->
+                    <div class="form-group blog-only">
+                        <label for="customAiModel">AI Model</label>
+                        <select id="customAiModel">
+                            <optgroup label="🏆 Recommended">
+                                <option value="gpt-4o" selected>GPT-4o (Best Quality)</option>
+                                <option value="claude-sonnet-4-20250514">Claude 4 Sonnet (Best Quality)</option>
+                            </optgroup>
+                            <optgroup label="⚡ Fast & Smart">
+                                <option value="gpt-4o-mini">GPT-4o Mini (Fast & Cheap)</option>
+                                <option value="claude-3-5-haiku-20241022">Claude 3.5 Haiku (Fast & Smart)</option>
+                            </optgroup>
+                        </select>
+                    </div>
+                    
+                    <button type="submit" class="btn btn-primary btn-lg generate-btn">
+                        <i class="fas fa-magic"></i> <span id="generateButtonText">Generate Content</span>
+                    </button>
+                </form>
+            </section>
+
+            <!-- Trending Topic Form -->
+            <section class="form-section" id="trendingForm" style="display: none;">
+                <h3><i class="fas fa-chart-line"></i> Trending Topic Options</h3>
+                
+                <!-- Filters -->
+                <div class="trending-filters">
+                    <div class="filter-row">
+                        <div class="filter-group">
+                            <label for="sourceFilter">Source Filter:</label>
+                            <select id="sourceFilter">
+                                <option value="all">All Sources</option>
+                                <option value="google_trends">Google Trends</option>
+                                <option value="google_news">Google News</option>
+                                <option value="newsapi">NewsAPI</option>
+                            </select>
+                        </div>
+                        
+                        <div class="filter-group">
+                            <label for="categoryFilter">Category Filter:</label>
+                            <select id="categoryFilter">
+                                <option value="healthcare">Healthcare</option>
+                                <option value="all">All Categories</option>
+                                <option value="technology">Technology</option>
+                                <option value="sports">Sports</option>
+                                <option value="entertainment">Entertainment</option>
+                                <option value="business">Business</option>
+                                <option value="science">Science</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                
+                <button id="fetchTrendingBtn" class="btn btn-secondary btn-lg">
+                    <i class="fas fa-search"></i> Fetch Trending Topics
+                </button>
+                
+                <div id="trendingTopicsContainer" style="display: none;">
+                    <div class="trending-topics-grid" id="trendingTopicsGrid">
+                        <!-- Trending topics will be populated here -->
+                    </div>
+                    
+                    <div id="selectedTopicInfo" class="selected-topic-info" style="display: none;">
+                        <h4>Selected Topic: <span id="selectedTopicTitle"></span></h4>
+                        <p><strong>Source:</strong> <span id="selectedTopicSource"></span></p>
+                        <p><strong>Description:</strong> <span id="selectedTopicDescription"></span></p>
+                    </div>
+                    
+                    <form id="trendingTopicForm" style="display: none;">
+                        <div class="form-group">
+                            <label for="additionalKeyPoints">Additional Key Points (Optional)</label>
+                            <textarea id="additionalKeyPoints" placeholder="Enter any specific points you'd like to include" rows="4"></textarea>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="additionalKeywords">Additional Keywords (Optional)</label>
+                            <input type="text" id="additionalKeywords" placeholder="Enter additional keywords separated by commas">
+                        </div>
+                        
+                        <!-- Blog-specific options -->
+                        <div class="form-group blog-only">
+                            <label for="trendingBlogLength">Blog Length *</label>
+                            <select id="trendingBlogLength">
+                                <option value="">Select blog length</option>
+                                <option value="short">Short (500-800 words)</option>
+                                <option value="medium">Medium (800-1200 words)</option>
+                                <option value="long">Long (1200-2000 words)</option>
+                            </select>
+                        </div>
+                        
+                        <!-- AI Model Selection -->
+                        <div class="form-group blog-only">
+                            <label for="trendingAiModel">AI Model</label>
+                            <select id="trendingAiModel">
+                                <optgroup label="🏆 Recommended">
+                                    <option value="gpt-4o" selected>GPT-4o (Best Quality)</option>
+                                    <option value="claude-sonnet-4-20250514">Claude 4 Sonnet (Best Quality)</option>
+                                </optgroup>
+                                <optgroup label="⚡ Fast & Smart">
+                                    <option value="gpt-4o-mini">GPT-4o Mini (Fast & Cheap)</option>
+                                    <option value="claude-3-5-haiku-20241022">Claude 3.5 Haiku (Fast & Smart)</option>
+                                </optgroup>
+                            </select>
+                        </div>
+                        
+                        <button type="submit" class="btn btn-primary btn-lg generate-btn">
+                            <i class="fas fa-magic"></i> <span id="trendingGenerateButtonText">Generate Content from Trending Topic</span>
+                        </button>
+                    </form>
+                </div>
+            </section>
+
+            <!-- Loading Indicator -->
+            <section class="loading-section" id="loadingSection" style="display: none;">
+                <h3 id="loadingTitle"><i class="fas fa-sync fa-spin"></i> <span id="loadingTitleText">Generating Content...</span></h3>
+                <div class="progress-container">
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progressFill"></div>
+                    </div>
+                    <div class="progress-text" id="progressText">Initializing...</div>
+                </div>
+            </section>
+
+            <!-- Blog Output -->
+            <section class="blog-output" id="blogOutput" style="display: none;">
+                <div class="output-header">
+                    <h3><i class="fas fa-newspaper"></i> Your Generated Blog</h3>
+                    
+                    <!-- Regeneration Toolbar -->
+                    <div class="regeneration-toolbar" id="regenerationToolbar">
+                        <div class="regen-model-selector">
+                            <label for="regenModelSelect">Regenerate with:</label>
+                            <select id="regenModelSelect">
+                                <optgroup label="🏆 Recommended">
+                                    <option value="gpt-4o" selected>GPT-4o (Best Quality)</option>
+                                    <option value="claude-sonnet-4-20250514">Claude 4 Sonnet (Best Quality)</option>
+                                </optgroup>
+                                <optgroup label="⚡ Fast & Smart">
+                                    <option value="gpt-4o-mini">GPT-4o Mini (Fast & Cheap)</option>
+                                    <option value="claude-3-5-haiku-20241022">Claude 3.5 Haiku (Fast & Smart)</option>
+                                </optgroup>
+                            </select>
+                        </div>
+                        <button id="regenerateBlogBtn" class="btn btn-secondary btn-sm">
+                            <i class="fas fa-sync-alt"></i> Regenerate
+                        </button>
+                    </div>
+                </div>
+                <div class="blog-content" id="blogContent"></div>
+            </section>
+
+            <!-- Template Selection Step 1: Blog Templates -->
+            <section class="template-selection-section" id="blogTemplateSelection" style="display: none;">
+                <h3><i class="fas fa-palette"></i> Choose Blog Template Design</h3>
+                <p>Select a template design for your blog post</p>
+                <div class="template-grid" id="blogTemplateGrid">
+                    <!-- Blog templates will be populated dynamically -->
+                </div>
+                <button id="confirmBlogTemplate" class="btn btn-primary btn-lg continue-btn" style="display: none;">
+                    <i class="fas fa-check"></i> Continue with Selected Blog Template
+                </button>
+            </section>
+
+            <!-- Template Selection Step 2: Social Media Templates -->
+            <section class="template-selection-section" id="socialTemplateSelection" style="display: none;">
+                <h3><i class="fas fa-share-alt"></i> Choose Social Media Template Design</h3>
+                <p>Select a template design for your social media posts</p>
+                <div class="template-grid" id="socialTemplateGrid">
+                    <!-- Social templates will be populated dynamically -->
+                </div>
+                <button id="confirmSocialTemplate" class="btn btn-primary btn-lg continue-btn" style="display: none;">
+                    <i class="fas fa-check"></i> Continue with Selected Social Template
+                </button>
+            </section>
+
+            <!-- Error Display -->
+            <section class="error-section" id="errorSection" style="display: none;">
+                <div class="error-message" id="errorMessage"></div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Verification Drawer -->
+    <button class="verification-trigger" id="verificationTrigger" title="Content Verification">
+        <i class="fas fa-shield-alt"></i>
+    </button>
+
+    <div class="verification-drawer-overlay" id="verificationOverlay"></div>
+    
+    <div class="verification-drawer" id="verificationDrawer">
+        <div class="verification-drawer-header">
+            <h3><i class="fas fa-shield-alt"></i> Content Verification</h3>
+            <button class="verification-drawer-close" id="verificationClose">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        
+        <div class="verification-drawer-content" id="verificationContent">
+            <div class="verification-empty">
+                <i class="fas fa-shield-alt"></i>
+                <p>No verification results yet</p>
+                <small>Content verification will appear here after generation</small>
+            </div>
+        </div>
+    </div>
+
+    <!-- API Configuration -->
+    <script>
+        // Configure your internal API key here for authentication
+        // This key should match the INTERNAL_API_KEY in your .env file
+        window.INTERNAL_API_KEY = localStorage.getItem('apiKey') || '';
+        
+        // If no API key is set, prompt user (for first-time setup)
+        if (!window.INTERNAL_API_KEY && window.location.hostname !== 'localhost') {
+            console.warn('No API key configured. API requests will fail without authentication.');
+        }
+    </script>
+    
+    <!-- Scripts -->
+    <script type="module" src="js/app.js?v=2025010701"></script>
+</body>
+</html>
