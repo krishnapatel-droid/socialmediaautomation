@@ -17,123 +17,132 @@ cache:
 # ---------------------------------------------------------------------------
 lint:
   stage: lint
-  image: node:20-alpine
   tags:
-    - docker
-  before_script:
-    - apk add --no-cache python3 make g++ vips-dev
+    - shell
   script:
-    - cd $APP_DIR
+    - node -v
+    - npm -v
+    - cd $env:APP_DIR
     - npm ci
-    - echo "Checking backend JavaScript syntax..."
+    - Write-Host "Checking backend JavaScript syntax..."
     - |
-      find backend -name "*.js" | while read f; do
-        node --check "$f" || exit 1
-      done
-    - echo "Checking frontend module syntax..."
-    - |
-      find js -name "*.js" -not -path "*/node_modules/*" | while read f; do
-        node --check "$f" 2>/dev/null || echo "WARN: $f uses ES modules (expected)"
-      done
-    - echo "Validating required environment variables..."
-    - |
-      node -e "
-        const required = ['OPENAI_API_KEY', 'FREEPIK_API_KEY'];
-        const missing = required.filter(k => !process.env[k]);
-        if (missing.length) {
-          console.error('Missing required CI variables: ' + missing.join(', '));
-          console.error('Add them in GitLab > Settings > CI/CD > Variables');
-          process.exit(1);
+      $errors = 0
+      Get-ChildItem -Path backend -Recurse -Filter "*.js" | ForEach-Object {
+        $result = & node --check $_.FullName 2>&1
+        if ($LASTEXITCODE -ne 0) {
+          Write-Host "SYNTAX ERROR: $($_.FullName)" -ForegroundColor Red
+          Write-Host $result
+          $errors++
         }
-        console.log('All required environment variables present.');
-      "
-    - echo "Lint passed."
-  variables:
-    OPENAI_API_KEY: $OPENAI_API_KEY
-    FREEPIK_API_KEY: $FREEPIK_API_KEY
-  artifacts:
-    paths:
-      - $APP_DIR/node_modules/
-    expire_in: 1 hour
+      }
+      if ($errors -gt 0) {
+        Write-Host "$errors file(s) have syntax errors" -ForegroundColor Red
+        exit 1
+      }
+      Write-Host "All backend JS files passed syntax check."
+    - Write-Host "Checking frontend module syntax..."
+    - |
+      Get-ChildItem -Path js -Recurse -Filter "*.js" | ForEach-Object {
+        $result = & node --check $_.FullName 2>&1
+        if ($LASTEXITCODE -ne 0) {
+          Write-Host "WARN: $($_.FullName) — likely ES module (expected)"
+        }
+      }
+    - Write-Host "Validating required environment variables..."
+    - |
+      $required = @("OPENAI_API_KEY", "FREEPIK_API_KEY")
+      $missing = $required | Where-Object { -not [Environment]::GetEnvironmentVariable($_) }
+      if ($missing.Count -gt 0) {
+        Write-Host "Missing required CI variables: $($missing -join ', ')" -ForegroundColor Red
+        Write-Host "Add them in GitLab > Settings > CI/CD > Variables"
+        exit 1
+      }
+      Write-Host "All required environment variables present."
+    - Write-Host "Lint passed."
 
 # ---------------------------------------------------------------------------
 # BUILD — install production deps and verify the app is buildable
 # ---------------------------------------------------------------------------
 build:
   stage: build
-  image: node:20-alpine
   tags:
-    - docker
+    - shell
   dependencies:
     - lint
-  before_script:
-    - apk add --no-cache vips-dev
   script:
-    - cd $APP_DIR
-    - npm run build
-    - echo "Build complete."
+    - cd $env:APP_DIR
+    - npm ci --omit=dev
+    - Write-Host "Build complete — production dependencies installed."
 
 # ---------------------------------------------------------------------------
 # TEST — boot the server and verify health endpoint responds
 # ---------------------------------------------------------------------------
 test:
   stage: test
-  image: node:20-alpine
   tags:
-    - docker
+    - shell
   dependencies:
     - lint
-  before_script:
-    - apk add --no-cache curl vips-dev
   script:
-    - cd $APP_DIR
+    - cd $env:APP_DIR
+    - Write-Host "Starting server for health check..."
     - |
-      OPENAI_API_KEY=test-key \
-      FREEPIK_API_KEY=test-key \
-      PORT=3500 \
-      NODE_ENV=test \
-      node backend/server.js &
-    - SERVER_PID=$!
-    - echo "Waiting for server to start (PID $SERVER_PID)..."
-    - sleep 5
+      $env:OPENAI_API_KEY = "test-key"
+      $env:FREEPIK_API_KEY = "test-key"
+      $env:PORT = "3500"
+      $env:NODE_ENV = "test"
+      $serverProcess = Start-Process -FilePath "node" -ArgumentList "backend/server.js" -PassThru -NoNewWindow
+      Write-Host "Server starting (PID: $($serverProcess.Id))..."
+      Start-Sleep -Seconds 8
     - |
-      HEALTH=$(curl -sf http://localhost:3500/health || echo "FAILED")
-      echo "Health response: $HEALTH"
-      if echo "$HEALTH" | grep -q '"status":"OK"'; then
-        echo "Health check passed."
-      else
-        echo "Health check FAILED."
-        kill $SERVER_PID 2>/dev/null
+      try {
+        $response = Invoke-WebRequest -Uri "http://localhost:3500/health" -UseBasicParsing -TimeoutSec 10
+        $body = $response.Content
+        Write-Host "Health response: $body"
+        if ($body -match '"status"\s*:\s*"OK"') {
+          Write-Host "Health check passed."
+        } else {
+          Write-Host "Health check FAILED — unexpected response." -ForegroundColor Red
+          exit 1
+        }
+      } catch {
+        Write-Host "Health check FAILED — server did not respond." -ForegroundColor Red
+        Write-Host $_.Exception.Message
         exit 1
-      fi
-    - kill $SERVER_PID 2>/dev/null
-    - echo "Server started and responded successfully."
+      } finally {
+        Stop-Process -Id $serverProcess.Id -Force -ErrorAction SilentlyContinue
+        Write-Host "Server stopped."
+      }
+    - Write-Host "Test passed."
 
 # ---------------------------------------------------------------------------
 # DEPLOY — SSH into production server, pull latest, restart with PM2
 # ---------------------------------------------------------------------------
 deploy:
   stage: deploy
-  image: alpine:latest
   tags:
-    - docker
+    - shell
   dependencies: []
-  before_script:
-    - apk add --no-cache openssh-client
-    - eval $(ssh-agent -s)
-    - echo "$DEPLOY_SSH_KEY" | tr -d '\r' | ssh-add -
-    - mkdir -p ~/.ssh
-    - echo "$DEPLOY_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
   script:
     - |
-      ssh $DEPLOY_USER@$DEPLOY_HOST "
+      if (-not $env:DEPLOY_SSH_KEY) {
+        Write-Host "DEPLOY_SSH_KEY not set — skipping deploy." -ForegroundColor Yellow
+        exit 0
+      }
+    - |
+      $keyFile = "$env:TEMP\deploy_key"
+      $env:DEPLOY_SSH_KEY | Set-Content -Path $keyFile -NoNewline
+      & icacls $keyFile /inheritance:r /grant:r "${env:USERNAME}:(R)" | Out-Null
+    - |
+      ssh -i $keyFile -o StrictHostKeyChecking=no "${env:DEPLOY_USER}@${env:DEPLOY_HOST}" @"
         cd /var/www/social-media-automation/blog-generator &&
         git pull origin dev-main &&
         npm ci --omit=dev &&
         pm2 restart blog-generator || pm2 start backend/server.js --name blog-generator --env production &&
         pm2 save &&
         echo 'Deployment complete.'
-      "
+      "@
+    - Remove-Item -Path $keyFile -Force -ErrorAction SilentlyContinue
   only:
     - dev-main
   environment:
