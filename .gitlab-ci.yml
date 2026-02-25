@@ -136,21 +136,20 @@ deploy:
       }
     - Write-Host "Preparing SSH key..."
     - |
-      $keyFile = $env:DEPLOY_SSH_KEY
-      # Strip Windows CRLF line endings — OpenSSH rejects keys with \r
-      $raw = [System.IO.File]::ReadAllText($keyFile)
-      [System.IO.File]::WriteAllText($keyFile, $raw.Replace("`r`n", "`n").Replace("`r", "`n"))
-      & icacls $keyFile /inheritance:r /grant:r "${env:USERNAME}:(R,D)" | Out-Null
+      $raw = [System.IO.File]::ReadAllText($env:DEPLOY_SSH_KEY)
+      $global:keyFile = Join-Path $env:TEMP "deploy_key_$($env:CI_JOB_ID)"
+      [System.IO.File]::WriteAllText($global:keyFile, $raw.Replace("`r`n", "`n").Replace("`r", "`n"))
+      & icacls $global:keyFile /inheritance:r /grant:r "${env:USERNAME}:(R,D)" | Out-Null
+      Write-Host "Key copied to temp file with Unix line endings."
     - |
-      $keyFile = $env:DEPLOY_SSH_KEY
-      Write-Host "Key header: $((Get-Content $keyFile -First 1))"
-      Write-Host "Key footer: $((Get-Content $keyFile -Last 1))"
-      Write-Host "Key lines:  $((Get-Content $keyFile).Count)"
+      Write-Host "Key header: $((Get-Content $global:keyFile -First 1))"
+      Write-Host "Key footer: $((Get-Content $global:keyFile -Last 1))"
+      Write-Host "Key lines:  $((Get-Content $global:keyFile).Count)"
     - Write-Host "Deploying to $env:DEPLOY_HOST..."
     - |
       $deployPath = if ($env:DEPLOY_PATH) { $env:DEPLOY_PATH } else { "/var/www/social-media-automation" }
       $branch = $env:CI_COMMIT_REF_NAME
-      ssh -i $keyFile -o StrictHostKeyChecking=no -o BatchMode=yes "${env:DEPLOY_USER}@${env:DEPLOY_HOST}" @"
+      ssh -i $global:keyFile -o StrictHostKeyChecking=no -o BatchMode=yes "${env:DEPLOY_USER}@${env:DEPLOY_HOST}" @"
         set -e
         echo '--- Pulling latest from $branch ---'
         cd $deployPath/blog-generator
@@ -164,7 +163,9 @@ deploy:
         pm2 save
         echo '--- Deployment complete ---'
       "@
-    - Write-Host "Deploy finished successfully."
+    - |
+      Remove-Item -Force $global:keyFile -ErrorAction SilentlyContinue
+      Write-Host "Deploy finished successfully."
   only:
     - dev
     - dev-main
