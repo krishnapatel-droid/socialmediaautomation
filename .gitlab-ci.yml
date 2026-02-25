@@ -107,29 +107,50 @@ deploy:
         Write-Host "WARNING: ALLOWED_ORIGINS is missing or set to localhost. This will cause the 'Local Redirection' loop in production." -ForegroundColor Yellow
       }
       if (-not $env:DEPLOY_HOST) { Write-Error "DEPLOY_HOST missing"; exit 1 }
-      if (-not $env:DEPLOY_SSH_KEY) { Write-Error "DEPLOY_SSH_KEY missing"; exit 1 }
+      if (-not $env:DEPLOY_SSH_KEY) { Write-Error "DEPLOY_SSH_KEY variable is empty"; exit 1 }
 
     # --------------------------------------------------------
-    # SSH KEY HANDLING (Copy to TEMP to ensure ACL control)
+    # UNIVERSAL SSH KEY HANDLER (Auto-detects File/Text + Base64)
     # --------------------------------------------------------
     - |
-      Write-Host "Preparing SSH key..."
+      Write-Host "Resolving SSH key source..."
       $keyPath = "$env:TEMP\deploy_key_$env:CI_JOB_ID"
-      
-      # Robustly write the SSH key to a temporary file (UTF-8 without BOM)
+      $rawContent = ""
+
+      # 1. Determine if DEPLOY_SSH_KEY is a path or raw content
+      if (Test-Path $env:DEPLOY_SSH_KEY) {
+        Write-Host "  -> DEPLOY_SSH_KEY detected as File-type variable."
+        $rawContent = (Get-Content -Raw $env:DEPLOY_SSH_KEY).Trim()
+      } else {
+        Write-Host "  -> DEPLOY_SSH_KEY detected as Text-type variable."
+        $rawContent = $env:DEPLOY_SSH_KEY.Trim()
+      }
+
+      if ([string]::IsNullOrWhiteSpace($rawContent)) { Write-Error "Key content is empty!"; exit 1 }
+
+      # 2. Auto-detect and decode Base64 if necessary
+      if ($rawContent -notmatch "^-----BEGIN") {
+        try {
+          Write-Host "  -> Key does not start with header. Attempting Base64 decode..."
+          $bytes = [System.Convert]::FromBase64String($rawContent)
+          $rawContent = [System.Text.Encoding]::UTF8.GetString($bytes).Trim()
+          Write-Host "  -> Base64 decode successful."
+        } catch {
+          Write-Host "  -> Not a valid Base64 string. Proceeding with raw content."
+        }
+      }
+
+      # 3. Normalize line endings (Remove \r, ensure \n only) and write to file
+      $cleanContent = $rawContent -replace "`r`n", "`n" -replace "`r", "`n"
       $utf8NoBom = New-Object System.Text.UTF8Encoding $false
-      [IO.File]::WriteAllText($keyPath, (Get-Content -Raw $env:DEPLOY_SSH_KEY).Trim(), $utf8NoBom)
+      [IO.File]::WriteAllText($keyPath, $cleanContent, $utf8NoBom)
       
       Write-Host "Securing SSH key permissions (Final approach)..."
-      # Resolve current identity exactly to avoid ghost SID issues
-      $currentPrincipal = [System.Security.Principal.WindowsIdentity]::GetCurrent()
-      $identityName = $currentPrincipal.Name
-      Write-Host "Runner account identified as: $identityName"
+      $identityName = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+      Write-Host "  -> Applying ACLs for: $identityName"
       
       $acl = Get-Acl $keyPath
-      $acl.SetAccessRuleProtection($true, $false) # Disable inheritance and remove ALL existing rules
-      
-      # Grant ONLY the current identity access
+      $acl.SetAccessRuleProtection($true, $false)
       $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($identityName, "Read", "Allow")
       $acl.AddAccessRule($rule)
       Set-Acl $keyPath $acl
@@ -138,7 +159,7 @@ deploy:
       $fingerprint = & ssh-keygen -lf $keyPath 2>&1
       if ($LASTEXITCODE -ne 0) {
         Write-Host "KEY VALIDATION FAILED: $fingerprint" -ForegroundColor Red
-        Write-Host "--- ACL DIAGNOSTICS ---"
+        Write-Host "  -> Key Header: $($cleanContent.Substring(0, [Math]::Min(30, $cleanContent.Length)))"
         & icacls $keyPath
         Remove-Item -Force $keyPath -ErrorAction SilentlyContinue
         exit 1
