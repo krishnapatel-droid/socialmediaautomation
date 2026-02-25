@@ -152,23 +152,23 @@ deploy:
       $deployPath = if ($env:DEPLOY_PATH) { $env:DEPLOY_PATH } else { "/var/www/social-media-automation/blog-generator" }
       $branch = $env:CI_COMMIT_REF_NAME
       
-      $remoteScript = @"
-        set -e
-        echo "--- Pulling latest from $branch ---"
-        cd $deployPath
-        git fetch origin $branch
-        git reset --hard origin/$branch
-        
-        echo "--- Installing production dependencies ---"
-        npm ci --omit=dev
-        
-        echo "--- Restarting application with PM2 ---"
-        export NODE_ENV=production
-        export PORT=3600
-        pm2 restart blog-generator-krishna 2>/dev/null || pm2 start backend/server.js --name blog-generator-krishna
-        pm2 save
-        echo "--- Deployment complete ---"
-"@
+      $remoteScript = @(
+        "set -e",
+        "echo ""--- Pulling latest from $branch ---""",
+        "cd $deployPath",
+        "git fetch origin $branch",
+        "git reset --hard origin/$branch",
+        "",
+        "echo ""--- Installing production dependencies ---""",
+        "npm ci --omit=dev",
+        "",
+        "echo ""--- Restarting application with PM2 ---""",
+        "export NODE_ENV=production",
+        "export PORT=3600",
+        "pm2 restart blog-generator-krishna 2>/dev/null || pm2 start backend/server.js --name blog-generator-krishna",
+        "pm2 save",
+        "echo ""--- Deployment complete ---"""
+      ) -join "`n"
       
       ssh -i $global:deployKey -o StrictHostKeyChecking=no -o BatchMode=yes "${env:DEPLOY_USER}@${env:DEPLOY_HOST}" $remoteScript
 
