@@ -125,8 +125,8 @@ deploy:
   dependencies: []
   script:
     - |
-      if (-not $env:DEPLOY_SSH_KEY -or -not (Test-Path $env:DEPLOY_SSH_KEY)) {
-        Write-Host "DEPLOY_SSH_KEY not configured or file not found." -ForegroundColor Yellow
+      if (-not $env:DEPLOY_SSH_KEY -or $env:DEPLOY_SSH_KEY -like "PLACEHOLDER*") {
+        Write-Host "DEPLOY_SSH_KEY not configured." -ForegroundColor Yellow
         Write-Host "Set it as a File-type variable in GitLab > Settings > CI/CD > Variables"
         exit 1
       }
@@ -136,34 +136,28 @@ deploy:
       }
     - Write-Host "Preparing SSH key..."
     - |
-      $srcBytes = [System.IO.File]::ReadAllBytes($env:DEPLOY_SSH_KEY)
-      $cleanBytes = [byte[]]($srcBytes | Where-Object { $_ -ne 0x0D })
-      $global:keyFile = Join-Path $env:TEMP "deploy_key_$($env:CI_JOB_ID)"
-      [System.IO.File]::WriteAllBytes($global:keyFile, $cleanBytes)
-      & icacls $global:keyFile /inheritance:r /grant:r "${env:USERNAME}:(R,D)" | Out-Null
-      Write-Host "Source: $($srcBytes.Length) bytes -> Clean: $($cleanBytes.Length) bytes (stripped $($srcBytes.Length - $cleanBytes.Length) CR bytes)"
-    - |
-      $bytes = [System.IO.File]::ReadAllBytes($global:keyFile)
-      $hex = ($bytes[0..39] | ForEach-Object { '{0:X2}' -f $_ }) -join ' '
-      Write-Host "First 40 bytes (hex): $hex"
-      Write-Host "Key header: $((Get-Content $global:keyFile -First 1))"
-      Write-Host "Key footer: $((Get-Content $global:keyFile -Last 1))"
-      Write-Host "Key lines:  $((Get-Content $global:keyFile).Count)"
-      Write-Host "Key size:   $($bytes.Length) bytes"
-    - |
+      $keyPath = "$env:TEMP\deploy_key_$env:CI_JOB_ID"
+      # Robustly write the SSH key to a temporary file, ensuring correct newline handling for OpenSSH
+      [IO.File]::WriteAllText($keyPath, (Get-Content -Raw $env:DEPLOY_SSH_KEY).Trim())
+      
       Write-Host "Validating key with ssh-keygen..."
-      $result = ssh-keygen -y -f $global:keyFile 2>&1
+      $fingerprint = & ssh-keygen -lf $keyPath 2>&1
       if ($LASTEXITCODE -ne 0) {
-        Write-Host "KEY VALIDATION FAILED: $result" -ForegroundColor Red
-        Write-Host "The key in GitLab DEPLOY_SSH_KEY variable is invalid. Re-upload the private key."
+        Write-Host "KEY VALIDATION FAILED: $fingerprint" -ForegroundColor Red
+        Write-Host "The key in GitLab DEPLOY_SSH_KEY variable is invalid or corrupted."
+        Remove-Item -Force $keyPath -ErrorAction SilentlyContinue
         exit 1
       }
-      Write-Host "Key validated OK: $result"
+      Write-Host "Key validated OK: $fingerprint"
+      
+      # Restrict permissions (Windows-safe)
+      & icacls $keyPath /inheritance:r /grant:r "$($env:USERNAME):(R)" | Out-Null
+      $global:deployKey = $keyPath
     - Write-Host "Deploying to $env:DEPLOY_HOST..."
     - |
       $deployPath = if ($env:DEPLOY_PATH) { $env:DEPLOY_PATH } else { "/var/www/social-media-automation" }
       $branch = $env:CI_COMMIT_REF_NAME
-      ssh -i $global:keyFile -o StrictHostKeyChecking=no -o BatchMode=yes "${env:DEPLOY_USER}@${env:DEPLOY_HOST}" @"
+      ssh -i $global:deployKey -o StrictHostKeyChecking=no -o BatchMode=yes "${env:DEPLOY_USER}@${env:DEPLOY_HOST}" @"
         set -e
         echo '--- Pulling latest from $branch ---'
         cd $deployPath/blog-generator
@@ -178,7 +172,7 @@ deploy:
         echo '--- Deployment complete ---'
       "@
     - |
-      Remove-Item -Force $global:keyFile -ErrorAction SilentlyContinue
+      Remove-Item -Force $global:deployKey -ErrorAction SilentlyContinue
       Write-Host "Deploy finished successfully."
   only:
     - dev
