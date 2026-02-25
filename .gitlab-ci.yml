@@ -137,21 +137,29 @@ deploy:
     - Write-Host "Preparing SSH key..."
     - |
       $keyPath = "$env:TEMP\deploy_key_$env:CI_JOB_ID"
-      # Robustly write the SSH key to a temporary file, ensuring correct newline handling for OpenSSH
-      [IO.File]::WriteAllText($keyPath, (Get-Content -Raw $env:DEPLOY_SSH_KEY).Trim())
+      # Robustly write the SSH key to a temporary file
+      # Ensure UTF8 without BOM (OpenSSH strict requirement)
+      $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+      [IO.File]::WriteAllText($keyPath, (Get-Content -Raw $env:DEPLOY_SSH_KEY).Trim(), $utf8NoBom)
       
+      Write-Host "Securing SSH key permissions..."
+      # Nuclear permission fix: Strip ALL permissions and grant ONLY the current user
+      $acl = Get-Acl $keyPath
+      $acl.SetAccessRuleProtection($true, $false) # Disable inheritance and remove all copied rules
+      $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($env:USERNAME, "Read", "Allow")
+      $acl.SetAccessRule($rule)
+      Set-Acl $keyPath $acl
+
       Write-Host "Validating key with ssh-keygen..."
       $fingerprint = & ssh-keygen -lf $keyPath 2>&1
       if ($LASTEXITCODE -ne 0) {
         Write-Host "KEY VALIDATION FAILED: $fingerprint" -ForegroundColor Red
-        Write-Host "The key in GitLab DEPLOY_SSH_KEY variable is invalid or corrupted."
+        Write-Host "Debug - Current ACLs for key file:"
+        & icacls $keyPath | ForEach-Object { Write-Host "  $_" }
         Remove-Item -Force $keyPath -ErrorAction SilentlyContinue
         exit 1
       }
       Write-Host "Key validated OK: $fingerprint"
-      
-      # Restrict permissions (Windows-safe)
-      & icacls $keyPath /inheritance:r /grant:r "$($env:USERNAME):(R)" | Out-Null
       $global:deployKey = $keyPath
     - Write-Host "Deploying to $env:DEPLOY_HOST..."
     - |
