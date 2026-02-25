@@ -6,182 +6,91 @@ stages:
 
 variables:
   APP_DIR: blog-generator
+  NODE_ENV: production
 
 cache:
   key: "${CI_COMMIT_REF_SLUG}-modules"
   paths:
     - $APP_DIR/node_modules/
 
-# ---------------------------------------------------------------------------
-# LINT — syntax check all JS files + validate required env vars
-# ---------------------------------------------------------------------------
+# ============================================================
+# LINT STAGE
+# ============================================================
 lint:
   stage: lint
-  tags:
-    - shell
+  tags: [shell]
   script:
     - node -v
     - npm -v
     - cd $env:APP_DIR
     - npm ci
-    - Write-Host "Checking backend JavaScript syntax..."
+
+    # Backend syntax validation
     - |
+      Write-Host "Checking backend JS syntax..."
       $errors = 0
-      Get-ChildItem -Path backend -Recurse -Filter "*.js" | ForEach-Object {
-        $result = & node --check $_.FullName 2>&1
+      Get-ChildItem backend -Recurse -Filter "*.js" | ForEach-Object {
+        node --check $_.FullName 2>$null
         if ($LASTEXITCODE -ne 0) {
           Write-Host "SYNTAX ERROR: $($_.FullName)" -ForegroundColor Red
-          Write-Host $result
           $errors++
         }
       }
-      if ($errors -gt 0) {
-        Write-Host "$errors file(s) have syntax errors" -ForegroundColor Red
-        exit 1
-      }
-      Write-Host "All backend JS files passed syntax check."
-    - Write-Host "Checking frontend module syntax..."
-    - |
-      Get-ChildItem -Path js -Recurse -Filter "*.js" | ForEach-Object {
-        $result = & node --check $_.FullName 2>&1
-        if ($LASTEXITCODE -ne 0) {
-          Write-Host "WARN: $($_.FullName) — likely ES module (expected)"
-        }
-      }
-    - Write-Host "Validating required environment variables..."
+      if ($errors -gt 0) { exit 1 }
+      Write-Host "Backend syntax OK."
+
+    # Required CI vars validation
     - |
       $required = @("OPENAI_API_KEY", "FREEPIK_API_KEY")
-      $missing = $required | Where-Object { -not [Environment]::GetEnvironmentVariable($_) }
+      $missing = $required | Where-Object { -not $env:$_ }
       if ($missing.Count -gt 0) {
-        Write-Host "Missing required CI variables: $($missing -join ', ')" -ForegroundColor Red
-        Write-Host "Add them in GitLab > Settings > CI/CD > Variables"
+        Write-Host "Missing CI variables: $($missing -join ', ')" -ForegroundColor Red
         exit 1
       }
-      Write-Host "All required environment variables present."
-    - Write-Host "Lint passed."
 
-# ---------------------------------------------------------------------------
-# BUILD — install production deps and verify the app is buildable
-# ---------------------------------------------------------------------------
+# ============================================================
+# BUILD STAGE
+# ============================================================
 build:
   stage: build
-  tags:
-    - shell
-  dependencies:
-    - lint
+  tags: [shell]
+  dependencies: [lint]
   script:
     - cd $env:APP_DIR
     - npm ci --omit=dev
-    - Write-Host "Build complete — production dependencies installed."
+    - Write-Host "Build complete."
 
-# ---------------------------------------------------------------------------
-# TEST — boot the server and verify health endpoint responds
-# ---------------------------------------------------------------------------
+# ============================================================
+# TEST STAGE (LOCAL HEALTH CHECK)
+# ============================================================
 test:
   stage: test
-  tags:
-    - shell
-  dependencies:
-    - lint
+  tags: [shell]
+  dependencies: [lint]
   script:
     - cd $env:APP_DIR
-    - Write-Host "Starting server for health check..."
     - |
-      $env:OPENAI_API_KEY = "test-key"
-      $env:FREEPIK_API_KEY = "test-key"
-      $env:PORT = "3600"
-      $env:NODE_ENV = "test"
-      $serverProcess = Start-Process -FilePath "node" -ArgumentList "backend/server.js" -PassThru -NoNewWindow
-      Write-Host "Server starting (PID: $($serverProcess.Id))..."
-      Start-Sleep -Seconds 8
-    - |
-      try {
-        $response = Invoke-WebRequest -Uri "http://localhost:3600/health" -UseBasicParsing -TimeoutSec 10
-        $body = $response.Content
-        Write-Host "Health response: $body"
-        if ($body -match '"status"\s*:\s*"OK"') {
-          Write-Host "Health check passed."
-        } else {
-          Write-Host "Health check FAILED — unexpected response." -ForegroundColor Red
-          exit 1
-        }
-      } catch {
-        Write-Host "Health check FAILED — server did not respond." -ForegroundColor Red
-        Write-Host $_.Exception.Message
-        exit 1
-      } finally {
-        Stop-Process -Id $serverProcess.Id -Force -ErrorAction SilentlyContinue
-        Write-Host "Server stopped."
-      }
-    - Write-Host "Test passed."
+      $env:PORT="3600"
+      $env:NODE_ENV="test"
+      $p = Start-Process node backend/server.js -PassThru -NoNewWindow
+      Start-Sleep 6
 
-# ---------------------------------------------------------------------------
-# DEPLOY — SSH into server, pull latest code, restart with PM2
-# ---------------------------------------------------------------------------
+      try {
+        $r = Invoke-WebRequest http://localhost:3600/health -TimeoutSec 10
+        if ($r.Content -notmatch '"OK"') { throw "Health check failed" }
+        Write-Host "Health check OK"
+      }
+      finally {
+        Stop-Process $p.Id -Force -ErrorAction SilentlyContinue
+      }
+
+# ============================================================
+# DEPLOY STAGE (WINDOWS SAFE)
+# ============================================================
 deploy:
   stage: deploy
-  tags:
-    - shell
+  tags: [shell]
   dependencies: []
-  script:
-    - |
-      if (-not $env:DEPLOY_SSH_KEY -or $env:DEPLOY_SSH_KEY -like "PLACEHOLDER*") {
-        Write-Host "DEPLOY_SSH_KEY not configured." -ForegroundColor Yellow
-        Write-Host "Set it as a File-type variable in GitLab > Settings > CI/CD > Variables"
-        exit 1
-      }
-      if (-not $env:DEPLOY_HOST -or $env:DEPLOY_HOST -like "PLACEHOLDER*") {
-        Write-Host "DEPLOY_HOST not configured yet." -ForegroundColor Yellow
-        exit 1
-      }
-    - Write-Host "Preparing SSH key..."
-    - |
-      $keyPath = "$env:TEMP\deploy_key_$env:CI_JOB_ID"
-      # Robustly write the SSH key to a temporary file
-      # Ensure UTF8 without BOM (OpenSSH strict requirement)
-      $utf8NoBom = New-Object System.Text.UTF8Encoding $false
-      [IO.File]::WriteAllText($keyPath, (Get-Content -Raw $env:DEPLOY_SSH_KEY).Trim(), $utf8NoBom)
-      
-      Write-Host "Securing SSH key permissions..."
-      # Nuclear permission fix: Strip ALL permissions and grant ONLY the current user
-      $acl = Get-Acl $keyPath
-      $acl.SetAccessRuleProtection($true, $false) # Disable inheritance and remove all copied rules
-      $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($env:USERNAME, "Read", "Allow")
-      $acl.SetAccessRule($rule)
-      Set-Acl $keyPath $acl
-
-      Write-Host "Validating key with ssh-keygen..."
-      $fingerprint = & ssh-keygen -lf $keyPath 2>&1
-      if ($LASTEXITCODE -ne 0) {
-        Write-Host "KEY VALIDATION FAILED: $fingerprint" -ForegroundColor Red
-        Write-Host "Debug - Current ACLs for key file:"
-        & icacls $keyPath | ForEach-Object { Write-Host "  $_" }
-        Remove-Item -Force $keyPath -ErrorAction SilentlyContinue
-        exit 1
-      }
-      Write-Host "Key validated OK: $fingerprint"
-      $global:deployKey = $keyPath
-    - Write-Host "Deploying to $env:DEPLOY_HOST..."
-    - |
-      $deployPath = if ($env:DEPLOY_PATH) { $env:DEPLOY_PATH } else { "/var/www/social-media-automation" }
-      $branch = $env:CI_COMMIT_REF_NAME
-      ssh -i $global:deployKey -o StrictHostKeyChecking=no -o BatchMode=yes "${env:DEPLOY_USER}@${env:DEPLOY_HOST}" @"
-        set -e
-        echo '--- Pulling latest from $branch ---'
-        cd $deployPath/blog-generator
-        git fetch origin $branch
-        git reset --hard origin/$branch
-        echo '--- Installing dependencies ---'
-        npm ci --omit=dev
-        echo '--- Restarting application ---'
-        export PORT=3600
-        pm2 restart blog-generator-krishna 2>/dev/null || pm2 start backend/server.js --name blog-generator-krishna --env production
-        pm2 save
-        echo '--- Deployment complete ---'
-      "@
-    - |
-      Remove-Item -Force $global:deployKey -ErrorAction SilentlyContinue
-      Write-Host "Deploy finished successfully."
   only:
     - dev
     - dev-main
@@ -189,3 +98,80 @@ deploy:
   environment:
     name: production
   when: manual
+
+  script:
+    - |
+      Write-Host "Checking environment diagnostics..."
+      if (-not $env:ALLOWED_ORIGINS -or $env:ALLOWED_ORIGINS -like "*localhost*") {
+        Write-Host "WARNING: ALLOWED_ORIGINS is missing or set to localhost. This will cause the 'Local Redirection' loop in production." -ForegroundColor Yellow
+      }
+      if (-not $env:DEPLOY_HOST) { Write-Error "DEPLOY_HOST missing"; exit 1 }
+      if (-not $env:DEPLOY_SSH_KEY) { Write-Error "DEPLOY_SSH_KEY missing"; exit 1 }
+
+    # --------------------------------------------------------
+    # SSH KEY HANDLING (Copy to TEMP to ensure ACL control)
+    # --------------------------------------------------------
+    - |
+      Write-Host "Preparing SSH key..."
+      $keyPath = "$env:TEMP\deploy_key_$env:CI_JOB_ID"
+      
+      # Robustly write the SSH key to a temporary file (UTF-8 without BOM)
+      $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+      [IO.File]::WriteAllText($keyPath, (Get-Content -Raw $env:DEPLOY_SSH_KEY).Trim(), $utf8NoBom)
+      
+      Write-Host "Securing SSH key permissions (Final approach)..."
+      # Resolve current identity exactly to avoid ghost SID issues
+      $currentPrincipal = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+      $identityName = $currentPrincipal.Name
+      Write-Host "Runner account identified as: $identityName"
+      
+      $acl = Get-Acl $keyPath
+      $acl.SetAccessRuleProtection($true, $false) # Disable inheritance and remove ALL existing rules
+      
+      # Grant ONLY the current identity access
+      $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($identityName, "Read", "Allow")
+      $acl.AddAccessRule($rule)
+      Set-Acl $keyPath $acl
+
+      Write-Host "Validating key with ssh-keygen..."
+      $fingerprint = & ssh-keygen -lf $keyPath 2>&1
+      if ($LASTEXITCODE -ne 0) {
+        Write-Host "KEY VALIDATION FAILED: $fingerprint" -ForegroundColor Red
+        Write-Host "--- ACL DIAGNOSTICS ---"
+        & icacls $keyPath
+        Remove-Item -Force $keyPath -ErrorAction SilentlyContinue
+        exit 1
+      }
+      Write-Host "Key validated OK: $fingerprint"
+      $global:deployKey = $keyPath
+
+    # --------------------------------------------------------
+    # DEPLOY COMMAND (PowerShell Here-String)
+    # --------------------------------------------------------
+    - |
+      $deployPath = if ($env:DEPLOY_PATH) { $env:DEPLOY_PATH } else { "/var/www/social-media-automation/blog-generator" }
+      $branch = $env:CI_COMMIT_REF_NAME
+      
+      $remoteScript = @"
+        set -e
+        echo "--- Pulling latest from $branch ---"
+        cd $deployPath
+        git fetch origin $branch
+        git reset --hard origin/$branch
+        
+        echo "--- Installing production dependencies ---"
+        npm ci --omit=dev
+        
+        echo "--- Restarting application with PM2 ---"
+        export NODE_ENV=production
+        export PORT=3600
+        pm2 restart blog-generator-krishna 2>/dev/null || pm2 start backend/server.js --name blog-generator-krishna
+        pm2 save
+        echo "--- Deployment complete ---"
+"@
+      
+      ssh -i $global:deployKey -o StrictHostKeyChecking=no -o BatchMode=yes "${env:DEPLOY_USER}@${env:DEPLOY_HOST}" $remoteScript
+
+    - |
+      Remove-Item -Force $global:deployKey -ErrorAction SilentlyContinue
+      Write-Host "Deploy finished successfully."
