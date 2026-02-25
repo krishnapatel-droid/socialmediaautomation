@@ -137,7 +137,15 @@ deploy:
     - Write-Host "Preparing SSH key..."
     - |
       $keyFile = $env:DEPLOY_SSH_KEY
+      # Strip Windows CRLF line endings — OpenSSH rejects keys with \r
+      $raw = [System.IO.File]::ReadAllText($keyFile)
+      [System.IO.File]::WriteAllText($keyFile, $raw.Replace("`r`n", "`n").Replace("`r", "`n"))
       & icacls $keyFile /inheritance:r /grant:r "${env:USERNAME}:(R,D)" | Out-Null
+    - |
+      $keyFile = $env:DEPLOY_SSH_KEY
+      Write-Host "Key header: $((Get-Content $keyFile -First 1))"
+      Write-Host "Key footer: $((Get-Content $keyFile -Last 1))"
+      Write-Host "Key lines:  $((Get-Content $keyFile).Count)"
     - Write-Host "Deploying to $env:DEPLOY_HOST..."
     - |
       $deployPath = if ($env:DEPLOY_PATH) { $env:DEPLOY_PATH } else { "/var/www/social-media-automation" }
