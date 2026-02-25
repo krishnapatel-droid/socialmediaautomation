@@ -73,11 +73,12 @@ test:
       $env:PORT="3600"
       $env:NODE_ENV="test"
       $p = Start-Process node backend/server.js -PassThru -NoNewWindow
-      Start-Sleep 6
+      Write-Host "Waiting for server to initialize (10s)..."
+      Start-Sleep 10
 
       try {
-        $r = Invoke-WebRequest http://localhost:3600/health -TimeoutSec 10
-        if ($r.Content -notmatch '"OK"') { throw "Health check failed" }
+        $r = Invoke-WebRequest http://localhost:3600/health -UseBasicParsing -TimeoutSec 15
+        if ($r.Content -notmatch '"OK"') { throw "Health check failed: $($r.Content)" }
         Write-Host "Health check OK"
       }
       finally {
