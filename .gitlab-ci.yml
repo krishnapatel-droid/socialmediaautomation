@@ -136,15 +136,29 @@ deploy:
       }
     - Write-Host "Preparing SSH key..."
     - |
-      $raw = [System.IO.File]::ReadAllText($env:DEPLOY_SSH_KEY)
+      $srcBytes = [System.IO.File]::ReadAllBytes($env:DEPLOY_SSH_KEY)
+      $cleanBytes = [byte[]]($srcBytes | Where-Object { $_ -ne 0x0D })
       $global:keyFile = Join-Path $env:TEMP "deploy_key_$($env:CI_JOB_ID)"
-      [System.IO.File]::WriteAllText($global:keyFile, $raw.Replace("`r`n", "`n").Replace("`r", "`n"))
+      [System.IO.File]::WriteAllBytes($global:keyFile, $cleanBytes)
       & icacls $global:keyFile /inheritance:r /grant:r "${env:USERNAME}:(R,D)" | Out-Null
-      Write-Host "Key copied to temp file with Unix line endings."
+      Write-Host "Source: $($srcBytes.Length) bytes -> Clean: $($cleanBytes.Length) bytes (stripped $($srcBytes.Length - $cleanBytes.Length) CR bytes)"
     - |
+      $bytes = [System.IO.File]::ReadAllBytes($global:keyFile)
+      $hex = ($bytes[0..39] | ForEach-Object { '{0:X2}' -f $_ }) -join ' '
+      Write-Host "First 40 bytes (hex): $hex"
       Write-Host "Key header: $((Get-Content $global:keyFile -First 1))"
       Write-Host "Key footer: $((Get-Content $global:keyFile -Last 1))"
       Write-Host "Key lines:  $((Get-Content $global:keyFile).Count)"
+      Write-Host "Key size:   $($bytes.Length) bytes"
+    - |
+      Write-Host "Validating key with ssh-keygen..."
+      $result = ssh-keygen -y -f $global:keyFile 2>&1
+      if ($LASTEXITCODE -ne 0) {
+        Write-Host "KEY VALIDATION FAILED: $result" -ForegroundColor Red
+        Write-Host "The key in GitLab DEPLOY_SSH_KEY variable is invalid. Re-upload the private key."
+        exit 1
+      }
+      Write-Host "Key validated OK: $result"
     - Write-Host "Deploying to $env:DEPLOY_HOST..."
     - |
       $deployPath = if ($env:DEPLOY_PATH) { $env:DEPLOY_PATH } else { "/var/www/social-media-automation" }
