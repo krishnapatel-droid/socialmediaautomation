@@ -137,7 +137,7 @@ deploy:
     - Write-Host "Preparing SSH key..."
     - |
       $keyFile = $env:DEPLOY_SSH_KEY
-      & icacls $keyFile /inheritance:r /grant:r "${env:USERNAME}:(R)" | Out-Null
+      & icacls $keyFile /inheritance:r /grant:r "${env:USERNAME}:(R,D)" | Out-Null
     - Write-Host "Deploying to $env:DEPLOY_HOST..."
     - |
       $deployPath = if ($env:DEPLOY_PATH) { $env:DEPLOY_PATH } else { "/var/www/social-media-automation" }
