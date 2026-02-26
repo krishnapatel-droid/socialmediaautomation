@@ -69,17 +69,27 @@ test:
   dependencies: [lint]
   script:
     - cd $env:APP_DIR
+    - npm ci
     - |
-      $env:PORT="3891"
-      $env:NODE_ENV="test"
+      $env:PORT = "3891"
+      $env:NODE_ENV = "test"
+      $env:OPENAI_API_KEY = "test-key"
+      $env:FREEPIK_API_KEY = "test-key"
+
+      $existing = Get-NetTCPConnection -LocalPort 3891 -ErrorAction SilentlyContinue
+      if ($existing) {
+        Stop-Process -Id (Get-Process -Id $existing.OwningProcess).Id -Force -ErrorAction SilentlyContinue
+        Start-Sleep 2
+      }
+
       $p = Start-Process node backend/server.js -PassThru -NoNewWindow
-      Write-Host "Waiting for server to initialize (10s)..."
+      Write-Host "Server starting (PID: $($p.Id)), waiting 10s..."
       Start-Sleep 10
 
       try {
         $r = Invoke-WebRequest http://localhost:3891/health -UseBasicParsing -TimeoutSec 15
         if ($r.Content -notmatch '"OK"') { throw "Health check failed: $($r.Content)" }
-        Write-Host "Health check OK"
+        Write-Host "Health check passed."
       }
       finally {
         Stop-Process $p.Id -Force -ErrorAction SilentlyContinue
