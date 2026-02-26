@@ -70,14 +70,14 @@ test:
   script:
     - cd $env:APP_DIR
     - |
-      $env:PORT="3600"
+      $env:PORT="3891"
       $env:NODE_ENV="test"
       $p = Start-Process node backend/server.js -PassThru -NoNewWindow
       Write-Host "Waiting for server to initialize (10s)..."
       Start-Sleep 10
 
       try {
-        $r = Invoke-WebRequest http://localhost:3600/health -UseBasicParsing -TimeoutSec 15
+        $r = Invoke-WebRequest http://localhost:3891/health -UseBasicParsing -TimeoutSec 15
         if ($r.Content -notmatch '"OK"') { throw "Health check failed: $($r.Content)" }
         Write-Host "Health check OK"
       }
@@ -175,7 +175,7 @@ deploy:
       $deployPath = "/home/rushi/blog-generator"
       $branch = $env:CI_COMMIT_REF_NAME
       
-      Write-Host "Connecting to: ${targetUser}@${targetHost} (Path: $deployPath, Port: 3875)"
+      Write-Host "Connecting to: ${targetUser}@${targetHost} (Path: $deployPath, Port: 3890)"
       
       $remoteScript = @(
         "set -e",
@@ -189,7 +189,7 @@ deploy:
         "",
         "echo ""--- Restarting application with PM2 ---""",
         "export NODE_ENV=production",
-        "export PORT=3875",
+        "export PORT=3890",
         "pm2 restart blog-generator-rushi 2>/dev/null || pm2 start backend/server.js --name blog-generator-rushi",
         "pm2 save",
         "echo ""--- Deployment complete ---"""
