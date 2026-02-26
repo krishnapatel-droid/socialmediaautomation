@@ -120,83 +120,28 @@ deploy:
       # 1. Determine if DEPLOY_SSH_KEY is a path or raw content
       if (Test-Path $env:DEPLOY_SSH_KEY) {
         Write-Host "  -> DEPLOY_SSH_KEY detected as File-type variable."
-        $rawContent = (Get-Content -Raw $env:DEPLOY_SSH_KEY)
-      } else {
-        Write-Host "  -> DEPLOY_SSH_KEY detected as Text-type variable."
-        $rawContent = $env:DEPLOY_SSH_KEY
-      }
-
-      if ([string]::IsNullOrWhiteSpace($rawContent)) { Write-Error "Key content is empty!"; exit 1 }
-
-      # 2. Auto-detect and decode Base64 if necessary
-      if ($rawContent -notmatch "^-----BEGIN") {
-        try {
-          Write-Host "  -> Key does not start with header. Attempting Base64 decode..."
-          $bytes = [System.Convert]::FromBase64String($rawContent.Trim())
-          $rawContent = [System.Text.Encoding]::UTF8.GetString($bytes)
-          Write-Host "  -> Base64 decode successful."
-        } catch {
-          Write-Host "  -> Not a valid Base64 string. Proceeding with raw content."
-        }
-      }
-
-      # 3. Normalize line endings and ENSURE trailing newline (Required by OpenSSH)
-      $cleanContent = ($rawContent -replace "`r`n", "`n" -replace "`r", "`n").Trim() + "`n"
-      $utf8NoBom = New-Object System.Text.UTF8Encoding $false
-      [IO.File]::WriteAllText($keyPath, $cleanContent, $utf8NoBom)
-      
-      Write-Host "Securing SSH key permissions (Windows OpenSSH requirement)..."
-      $identityName = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-      Write-Host "  -> Applying FullControl ACLs for: $identityName"
-      
-      $acl = Get-Acl $keyPath
-      $acl.SetAccessRuleProtection($true, $false)
-      $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($identityName, "FullControl", "Allow")
-      $acl.AddAccessRule($rule)
-      Set-Acl $keyPath $acl
-
-      Write-Host "Validating key with ssh-keygen..."
-      $fingerprint = & ssh-keygen -lf $keyPath 2>&1
-      if ($LASTEXITCODE -ne 0) {
-        Write-Host "KEY VALIDATION FAILED: $fingerprint" -ForegroundColor Red
-        & icacls $keyPath
-        Remove-Item -Force $keyPath -ErrorAction SilentlyContinue
-        exit 1
-      }
-      Write-Host "Key validated OK: $fingerprint"
-      $global:deployKey = $keyPath
-
-    # --------------------------------------------------------
-    # DEPLOY COMMAND (PowerShell Here-String)
+    # DEPLOY COMMAND (Plink with Password)
     # --------------------------------------------------------
     - |
       $targetUser = "ci-deploy"
       $targetHost = "10.158.17.8"
-      $deployPath = "/home/rushi/blog-generator"
+      $deployPath = "/home/rushi"
       $branch = $env:CI_COMMIT_REF_NAME
+      $password = if ($env:DEPLOY_PASSWORD) { $env:DEPLOY_PASSWORD } else { "uLKteW3J3p3o" }
       
-      Write-Host "Connecting to: ${targetUser}@${targetHost} (Path: $deployPath, Port: 3890)"
+      Write-Host "Connecting to: ${targetUser}@${targetHost} (Path: $deployPath, Port: 3890) using Plink..."
       
       $remoteScript = @(
-        "set -e",
-        "echo ""--- Pulling latest from $branch ---""",
         "cd $deployPath",
         "git fetch origin $branch",
         "git reset --hard origin/$branch",
-        "",
-        "echo ""--- Installing production dependencies ---""",
         "npm ci --omit=dev",
-        "",
-        "echo ""--- Restarting application with PM2 ---""",
-        "export NODE_ENV=production",
         "export PORT=3890",
         "pm2 restart blog-generator-rushi 2>/dev/null || pm2 start backend/server.js --name blog-generator-rushi",
-        "pm2 save",
-        "echo ""--- Deployment complete ---"""
-      ) -join "`n"
+        "pm2 save"
+      ) -join " && "
       
-      ssh -i $global:deployKey -o StrictHostKeyChecking=no -o BatchMode=yes "${targetUser}@${targetHost}" $remoteScript
+      # Use plink.exe for password-based SSH
+      & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" $remoteScript
 
-    - |
-      Remove-Item -Force $global:deployKey -ErrorAction SilentlyContinue
-      Write-Host "Deploy finished successfully."
+    - Write-Host "Deploy finished successfully."
