@@ -106,20 +106,8 @@ deploy:
       if (-not $env:ALLOWED_ORIGINS -or $env:ALLOWED_ORIGINS -like "*localhost*") {
         Write-Host "WARNING: ALLOWED_ORIGINS is missing or set to localhost. This will cause the 'Local Redirection' loop in production." -ForegroundColor Yellow
       }
-      if (-not $env:DEPLOY_HOST) { Write-Error "DEPLOY_HOST missing"; exit 1 }
-      if (-not $env:DEPLOY_SSH_KEY) { Write-Error "DEPLOY_SSH_KEY variable is empty"; exit 1 }
 
     # --------------------------------------------------------
-    # UNIVERSAL SSH KEY HANDLER (Auto-detects File/Text + Base64)
-    # --------------------------------------------------------
-    - |
-      Write-Host "Resolving SSH key source..."
-      $keyPath = "$env:TEMP\deploy_key_$env:CI_JOB_ID"
-      $rawContent = ""
-
-      # 1. Determine if DEPLOY_SSH_KEY is a path or raw content
-      if (Test-Path $env:DEPLOY_SSH_KEY) {
-        Write-Host "  -> DEPLOY_SSH_KEY detected as File-type variable."
     # DEPLOY COMMAND (Plink with Password)
     # --------------------------------------------------------
     - |
@@ -129,12 +117,14 @@ deploy:
       $branch = $env:CI_COMMIT_REF_NAME
       $password = if ($env:DEPLOY_PASSWORD) { $env:DEPLOY_PASSWORD } else { "uLKteW3J3p3o" }
       
-      Write-Host "Connecting to: ${targetUser}@${targetHost} (Path: $deployPath, Port: 3890) using Plink..."
+      Write-Host "Connecting to: ${targetUser}@${targetHost} (Path: $deployPath) using Plink..."
       
       $remoteScript = @(
         "cd $deployPath",
+        "git fetch origin $branch || (echo 'Init repo...' && git clone https://stagegit.myonsitehealthcare.com/Krishna/social-media-automation.git .)",
         "git fetch origin $branch",
         "git reset --hard origin/$branch",
+        "cd blog-generator",
         "npm ci --omit=dev",
         "export PORT=3890",
         "pm2 restart blog-generator-rushi 2>/dev/null || pm2 start backend/server.js --name blog-generator-rushi",
