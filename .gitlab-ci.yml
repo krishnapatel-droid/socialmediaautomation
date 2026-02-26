@@ -113,13 +113,14 @@ deploy:
     - |
       $targetUser = "ci-deploy"
       $targetHost = "10.158.17.8"
-      $deployPath = "/home/rushi"
+      $deployPath = "/home/rushi/social-media-automation"
       $branch = $env:CI_COMMIT_REF_NAME
       $password = if ($env:DEPLOY_PASSWORD) { $env:DEPLOY_PASSWORD } else { "uLKteW3J3p3o" }
       
       Write-Host "Connecting to: ${targetUser}@${targetHost} (Path: $deployPath) using Plink..."
       
       $remoteScript = @(
+        "mkdir -p $deployPath",
         "cd $deployPath",
         "git fetch origin $branch || (echo 'Init repo...' && git clone https://stagegit.myonsitehealthcare.com/Krishna/social-media-automation.git .)",
         "git fetch origin $branch",
