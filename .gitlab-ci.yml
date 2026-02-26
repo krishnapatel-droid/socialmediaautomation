@@ -106,33 +106,36 @@ deploy:
       if (-not $env:ALLOWED_ORIGINS -or $env:ALLOWED_ORIGINS -like "*localhost*") {
         Write-Host "WARNING: ALLOWED_ORIGINS is missing or set to localhost. This will cause the 'Local Redirection' loop in production." -ForegroundColor Yellow
       }
+      if (-not $env:DEPLOY_HOST) { Write-Error "DEPLOY_HOST missing"; exit 1 }
+      if (-not $env:DEPLOY_SSH_KEY) { Write-Error "DEPLOY_SSH_KEY variable is empty"; exit 1 }
 
     # --------------------------------------------------------
-    # DEPLOY COMMAND (Plink with Password)
+    # DEPLOY COMMAND (Plink with Sudo + Password)
     # --------------------------------------------------------
     - |
       $targetUser = "ci-deploy"
       $targetHost = "10.158.17.8"
-      $deployPath = "/home/rushi/social-media-automation"
+      $deployPath = "/home/rushi" # RESTORED PATH
       $branch = $env:CI_COMMIT_REF_NAME
       $password = if ($env:DEPLOY_PASSWORD) { $env:DEPLOY_PASSWORD } else { "uLKteW3J3p3o" }
       
-      Write-Host "Connecting to: ${targetUser}@${targetHost} (Path: $deployPath) using Plink..."
+      Write-Host "Connecting to: ${targetUser}@${targetHost} (Path: $deployPath) using Sudo..."
       
+      # Commands are wrapped with sudo -S to use the piped password
       $remoteScript = @(
-        "mkdir -p $deployPath",
+        "echo '$password' | sudo -S mkdir -p $deployPath",
+        "echo '$password' | sudo -S chown $targetUser:$targetUser $deployPath", # Ensure ci-deploy can manage it after sudo creation
         "cd $deployPath",
-        "git fetch origin $branch || (echo 'Init repo...' && git clone https://stagegit.myonsitehealthcare.com/Krishna/social-media-automation.git .)",
-        "git fetch origin $branch",
-        "git reset --hard origin/$branch",
-        "cd blog-generator",
-        "npm ci --omit=dev",
+        "echo '$password' | sudo -S git fetch origin $branch || (echo '$password' | sudo -S git clone -b $branch https://stagegit.myonsitehealthcare.com/Krishna/social-media-automation.git .)",
+        "echo '$password' | sudo -S git reset --hard origin/$branch",
+        "cd blog-generator", # ENTER SUBDIRECTORY
+        "echo '$password' | sudo -S npm ci --omit=dev",
         "export PORT=3890",
-        "pm2 restart blog-generator-rushi 2>/dev/null || pm2 start backend/server.js --name blog-generator-rushi",
-        "pm2 save"
+        "echo '$password' | sudo -S pm2 restart blog-generator-rushi 2>/dev/null || echo '$password' | sudo -S pm2 start backend/server.js --name blog-generator-rushi",
+        "echo '$password' | sudo -S pm2 save"
       ) -join " && "
       
-      # Use plink.exe for password-based SSH
       & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" $remoteScript
+      if ($LASTEXITCODE -ne 0) { Write-Error "Remote deployment failed"; exit 1 }
 
     - Write-Host "Deploy finished successfully."
