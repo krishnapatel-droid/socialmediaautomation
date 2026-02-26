@@ -131,7 +131,20 @@ deploy:
       
       Write-Host "Connecting to: ${targetUser}@${targetHost} (Path: $deployPath) using Sudo..."
       
-      # Commands are wrapped with sudo -S to use the piped password
+      # Cache the server host key so plink -batch doesn't reject it
+      Write-Host "Caching server host key..."
+      echo "y" | & "C:\Program Files\PuTTY\plink.exe" -pw $password "${targetUser}@${targetHost}" "echo host-key-ok" 2>&1 | Write-Host
+      
+      # Test connection first
+      Write-Host "Testing SSH connection..."
+      $testOutput = & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" "echo connection-ok" 2>&1
+      Write-Host "Connection test: $testOutput"
+      if ($LASTEXITCODE -ne 0) {
+        Write-Host "CONNECTION FAILED. Plink output: $testOutput" -ForegroundColor Red
+        Write-Error "Cannot connect to ${targetUser}@${targetHost}"
+        exit 1
+      }
+      
       $ownerGroup = "${targetUser}:${targetUser}"
       $remoteScript = @(
         "echo '$password' | sudo -S mkdir -p $deployPath",
@@ -146,7 +159,13 @@ deploy:
         "echo '$password' | sudo -S pm2 save"
       ) -join " && "
       
-      & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" $remoteScript
-      if ($LASTEXITCODE -ne 0) { Write-Error "Remote deployment failed"; exit 1 }
+      Write-Host "Executing remote deployment..."
+      $deployOutput = & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" $remoteScript 2>&1
+      $deployOutput | ForEach-Object { Write-Host $_ }
+      if ($LASTEXITCODE -ne 0) {
+        Write-Host "DEPLOY FAILED with exit code: $LASTEXITCODE" -ForegroundColor Red
+        Write-Error "Remote deployment failed"
+        exit 1
+      }
 
     - Write-Host "Deploy finished successfully."
