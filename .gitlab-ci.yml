@@ -170,9 +170,9 @@ deploy:
     # DEPLOY COMMAND (PowerShell Here-String)
     # --------------------------------------------------------
     - |
-      $targetUser = if ($env:DEPLOY_USER) { $env:DEPLOY_USER } else { "rushi" }
-      $targetHost = if ($env:DEPLOY_HOST) { $env:DEPLOY_HOST } else { "stagingweb.myonsitehealthcare.com" }
-      $deployPath = if ($env:DEPLOY_PATH) { $env:DEPLOY_PATH } else { "/home/rushi/blog-generator" }
+      $targetUser = "rushi"
+      $targetHost = "stagingweb.myonsitehealthcare.com"
+      $deployPath = "/home/rushi/blog-generator"
       $branch = $env:CI_COMMIT_REF_NAME
       
       Write-Host "Connecting to: ${targetUser}@${targetHost} (Path: $deployPath, Port: 3875)"
