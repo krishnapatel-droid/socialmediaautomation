@@ -98,6 +98,9 @@ test:
 # ============================================================
 # DEPLOY STAGE (WINDOWS SAFE)
 # ============================================================
+# Deploys to /home/rushi/social-media-automation on port 3890
+# Existing deployment at /home/ubuntu/social-media-automation runs on port 3500
+# ============================================================
 deploy:
   stage: deploy
   tags: [shell]
@@ -112,31 +115,36 @@ deploy:
 
   script:
     - |
-      Write-Host "Checking environment diagnostics..."
-      if (-not $env:ALLOWED_ORIGINS -or $env:ALLOWED_ORIGINS -like "*localhost*") {
-        Write-Host "WARNING: ALLOWED_ORIGINS is missing or set to localhost. This will cause the 'Local Redirection' loop in production." -ForegroundColor Yellow
+      Write-Host "=== Pre-deploy validation ==="
+      if (-not $env:DEPLOY_PASSWORD) {
+        Write-Error "DEPLOY_PASSWORD CI variable is not set. Add it in GitLab > Settings > CI/CD > Variables."
+        exit 1
       }
-      if (-not $env:DEPLOY_HOST) { Write-Error "DEPLOY_HOST missing"; exit 1 }
-      if (-not $env:DEPLOY_SSH_KEY) { Write-Error "DEPLOY_SSH_KEY variable is empty"; exit 1 }
 
-    # --------------------------------------------------------
-    # DEPLOY COMMAND (Plink with Sudo + Password)
-    # --------------------------------------------------------
     - |
       $targetUser = "ci-deploy"
       $targetHost = "10.158.17.8"
-      $deployPath = "/home/rushi" # RESTORED PATH
+      $deployPath = "/home/rushi/social-media-automation"
+      $appPort = "3890"
+      $pm2Name = "blog-generator-rushi"
       $branch = $env:CI_COMMIT_REF_NAME
-      $password = if ($env:DEPLOY_PASSWORD) { $env:DEPLOY_PASSWORD } else { "uLKteW3J3p3o" }
-      
-      Write-Host "Connecting to: ${targetUser}@${targetHost} (Path: $deployPath) using Sudo..."
-      
+      $password = $env:DEPLOY_PASSWORD
+      $gitToken = $env:CI_JOB_TOKEN
+      $repoUrl = "https://gitlab-ci-token:${gitToken}@stagegit.myonsitehealthcare.com/Krishna/social-media-automation.git"
+
+      Write-Host "=== Deployment Config ==="
+      Write-Host "  Target : ${targetUser}@${targetHost}"
+      Write-Host "  Path   : $deployPath"
+      Write-Host "  Port   : $appPort"
+      Write-Host "  PM2    : $pm2Name"
+      Write-Host "  Branch : $branch"
+
       # Cache the server host key so plink -batch doesn't reject it
-      Write-Host "Caching server host key..."
+      Write-Host "`n=== Caching server host key ==="
       echo "y" | & "C:\Program Files\PuTTY\plink.exe" -pw $password "${targetUser}@${targetHost}" "echo host-key-ok" 2>&1 | Write-Host
-      
-      # Test connection first
-      Write-Host "Testing SSH connection..."
+
+      # Test SSH connection
+      Write-Host "`n=== Testing SSH connection ==="
       $testOutput = & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" "echo connection-ok" 2>&1
       Write-Host "Connection test: $testOutput"
       if ($LASTEXITCODE -ne 0) {
@@ -144,28 +152,79 @@ deploy:
         Write-Error "Cannot connect to ${targetUser}@${targetHost}"
         exit 1
       }
-      
-      $ownerGroup = "${targetUser}:${targetUser}"
-      $remoteScript = @(
+
+      # --- Step 1: Git clone or update ---
+      Write-Host "`n=== Step 1: Git clone/update ==="
+      $gitScript = @(
         "echo '$password' | sudo -S mkdir -p $deployPath",
-        "echo '$password' | sudo -S chown $ownerGroup $deployPath",
         "cd $deployPath",
-        "echo '$password' | sudo -S git fetch origin $branch || (echo '$password' | sudo -S git clone -b $branch https://stagegit.myonsitehealthcare.com/Krishna/social-media-automation.git .)",
-        "echo '$password' | sudo -S git reset --hard origin/$branch",
-        "cd blog-generator",
-        "echo '$password' | sudo -S npm ci --omit=dev",
-        "export PORT=3890",
-        "echo '$password' | sudo -S pm2 restart blog-generator-rushi 2>/dev/null || echo '$password' | sudo -S pm2 start backend/server.js --name blog-generator-rushi",
-        "echo '$password' | sudo -S pm2 save"
+        "if [ -d .git ]; then echo '$password' | sudo -S git remote set-url origin $repoUrl && echo '$password' | sudo -S git fetch origin $branch && echo '$password' | sudo -S git reset --hard origin/$branch; else echo '$password' | sudo -S git clone -b $branch $repoUrl .; fi"
       ) -join " && "
-      
-      Write-Host "Executing remote deployment..."
-      $deployOutput = & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" $remoteScript 2>&1
-      $deployOutput | ForEach-Object { Write-Host $_ }
+
+      $gitOutput = & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" $gitScript 2>&1
+      $gitOutput | ForEach-Object { Write-Host $_ }
       if ($LASTEXITCODE -ne 0) {
-        Write-Host "DEPLOY FAILED with exit code: $LASTEXITCODE" -ForegroundColor Red
-        Write-Error "Remote deployment failed"
+        Write-Error "Git operations failed"; exit 1
+      }
+
+      # --- Step 2: Create .env from repo env file with correct PORT ---
+      Write-Host "`n=== Step 2: Create .env with PORT=$appPort ==="
+      $envScript = @(
+        "cd $deployPath/blog-generator",
+        "echo '$password' | sudo -S cp env .env",
+        "echo '$password' | sudo -S sed -i 's/^PORT=.*/PORT=$appPort/' .env",
+        "echo '$password' | sudo -S sed -i 's/^ALLOWED_ORIGINS=.*/ALLOWED_ORIGINS=http:\/\/localhost:$appPort,http:\/\/10.158.17.8:$appPort,https:\/\/sma.myonsitehealthcare.com/' .env",
+        "echo '$password' | sudo -S sed -i 's/^NODE_ENV=.*/NODE_ENV=production/' .env",
+        "echo 'PORT set to:' && grep '^PORT=' .env",
+        "echo 'ALLOWED_ORIGINS set to:' && grep '^ALLOWED_ORIGINS=' .env"
+      ) -join " && "
+
+      $envOutput = & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" $envScript 2>&1
+      $envOutput | ForEach-Object { Write-Host $_ }
+      if ($LASTEXITCODE -ne 0) {
+        Write-Error ".env setup failed"; exit 1
+      }
+
+      # --- Step 3: npm install ---
+      Write-Host "`n=== Step 3: npm ci ==="
+      $npmScript = "cd $deployPath/blog-generator && echo '$password' | sudo -S npm ci --omit=dev 2>&1 | tail -5"
+
+      $npmOutput = & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" $npmScript 2>&1
+      $npmOutput | ForEach-Object { Write-Host $_ }
+      if ($LASTEXITCODE -ne 0) {
+        Write-Error "npm ci failed"; exit 1
+      }
+
+      # --- Step 4: PM2 restart/start with PORT passed inline ---
+      Write-Host "`n=== Step 4: PM2 deploy (port $appPort) ==="
+      $pm2Script = @(
+        "cd $deployPath/blog-generator",
+        "echo '$password' | sudo -S pm2 delete $pm2Name 2>/dev/null; true",
+        "echo '$password' | sudo -S PORT=$appPort NODE_ENV=production pm2 start backend/server.js --name $pm2Name --cwd $deployPath/blog-generator --update-env",
+        "echo '$password' | sudo -S pm2 save",
+        "echo '$password' | sudo -S pm2 list | grep $pm2Name"
+      ) -join " && "
+
+      $pm2Output = & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" $pm2Script 2>&1
+      $pm2Output | ForEach-Object { Write-Host $_ }
+      if ($LASTEXITCODE -ne 0) {
+        Write-Error "PM2 deployment failed"; exit 1
+      }
+
+      # --- Step 5: Post-deploy health check ---
+      Write-Host "`n=== Step 5: Health check on port $appPort ==="
+      $healthScript = "sleep 5 && curl -sf http://localhost:$appPort/health --max-time 10"
+
+      $healthOutput = & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" $healthScript 2>&1
+      Write-Host "Health check response: $healthOutput"
+
+      if ($LASTEXITCODE -ne 0) {
+        Write-Host "Health check FAILED. Fetching PM2 logs..." -ForegroundColor Red
+        $logsOutput = & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" "echo '$password' | sudo -S pm2 logs $pm2Name --lines 30 --nostream 2>&1" 2>&1
+        $logsOutput | ForEach-Object { Write-Host $_ }
+        Write-Error "Deployment health check failed on port $appPort"
         exit 1
       }
 
-    - Write-Host "Deploy finished successfully."
+      Write-Host "`n=== Deploy completed successfully ===" -ForegroundColor Green
+      Write-Host "App running at: http://${targetHost}:${appPort}"
