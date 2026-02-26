@@ -42,7 +42,7 @@ lint:
     # Required CI vars validation
     - |
       $required = @("OPENAI_API_KEY", "FREEPIK_API_KEY")
-      $missing = $required | Where-Object { -not $env:$_ }
+      $missing = $required | Where-Object { -not [Environment]::GetEnvironmentVariable($_) }
       if ($missing.Count -gt 0) {
         Write-Host "Missing CI variables: $($missing -join ', ')" -ForegroundColor Red
         exit 1
@@ -132,13 +132,14 @@ deploy:
       Write-Host "Connecting to: ${targetUser}@${targetHost} (Path: $deployPath) using Sudo..."
       
       # Commands are wrapped with sudo -S to use the piped password
+      $ownerGroup = "${targetUser}:${targetUser}"
       $remoteScript = @(
         "echo '$password' | sudo -S mkdir -p $deployPath",
-        "echo '$password' | sudo -S chown $targetUser:$targetUser $deployPath", # Ensure ci-deploy can manage it after sudo creation
+        "echo '$password' | sudo -S chown $ownerGroup $deployPath",
         "cd $deployPath",
         "echo '$password' | sudo -S git fetch origin $branch || (echo '$password' | sudo -S git clone -b $branch https://stagegit.myonsitehealthcare.com/Krishna/social-media-automation.git .)",
         "echo '$password' | sudo -S git reset --hard origin/$branch",
-        "cd blog-generator", # ENTER SUBDIRECTORY
+        "cd blog-generator",
         "echo '$password' | sudo -S npm ci --omit=dev",
         "export PORT=3890",
         "echo '$password' | sudo -S pm2 restart blog-generator-rushi 2>/dev/null || echo '$password' | sudo -S pm2 start backend/server.js --name blog-generator-rushi",
