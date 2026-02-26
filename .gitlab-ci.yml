@@ -139,16 +139,13 @@ deploy:
       Write-Host "  PM2    : $pm2Name"
       Write-Host "  Branch : $branch"
 
-      # Cache the server host key so plink -batch doesn't reject it
-      Write-Host "`n=== Caching server host key ==="
-      echo "y" | & "C:\Program Files\PuTTY\plink.exe" -pw $password "${targetUser}@${targetHost}" "echo host-key-ok" 2>&1 | Write-Host
-
-      # Test SSH connection
+      # Test SSH connection (host key must be cached on runner already)
       Write-Host "`n=== Testing SSH connection ==="
       $testOutput = & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" "echo connection-ok" 2>&1
       Write-Host "Connection test: $testOutput"
       if ($LASTEXITCODE -ne 0) {
-        Write-Host "CONNECTION FAILED. Plink output: $testOutput" -ForegroundColor Red
+        Write-Host "CONNECTION FAILED. If host key not cached, run this ONCE on the runner manually:" -ForegroundColor Red
+        Write-Host "  echo y | & 'C:\Program Files\PuTTY\plink.exe' -pw PASSWORD ci-deploy@10.158.17.8 'echo ok'" -ForegroundColor Yellow
         Write-Error "Cannot connect to ${targetUser}@${targetHost}"
         exit 1
       }
