@@ -171,7 +171,7 @@ deploy:
     # --------------------------------------------------------
     - |
       $targetUser = "rushi"
-      $targetHost = "stagingweb.myonsitehealthcare.com"
+      $targetHost = "10.158.17.8"
       $deployPath = "/home/rushi/blog-generator"
       $branch = $env:CI_COMMIT_REF_NAME
       
