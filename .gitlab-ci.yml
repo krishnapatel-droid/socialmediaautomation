@@ -131,6 +131,8 @@ deploy:
       $password = $env:DEPLOY_PASSWORD
       $gitToken = $env:CI_JOB_TOKEN
       $repoUrl = "https://gitlab-ci-token:${gitToken}@stagegit.myonsitehealthcare.com/Krishna/social-media-automation.git"
+      $plink = "C:\Program Files\PuTTY\plink.exe"
+      $hostKey = "SHA256:jXGf3sIHVGBrSnM8RMzekuOJxZ9+ox9iNthTFn1iEfE"
 
       Write-Host "=== Deployment Config ==="
       Write-Host "  Target : ${targetUser}@${targetHost}"
@@ -139,12 +141,9 @@ deploy:
       Write-Host "  PM2    : $pm2Name"
       Write-Host "  Branch : $branch"
 
-      # Auto-accept SSH host key via cmd.exe raw pipe, then verify with -batch
+      # Verify SSH connection using known host key fingerprint (no interactive prompt)
       Write-Host "`n=== Testing SSH connection ==="
-      Write-Host "Ensuring host key is cached..."
-      cmd.exe /c "echo y | ""C:\Program Files\PuTTY\plink.exe"" -pw $password ${targetUser}@${targetHost} ""echo host-key-cached"""
-
-      $testOutput = & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" "echo connection-ok" 2>&1
+      $testOutput = & $plink -batch -hostkey $hostKey -pw $password "${targetUser}@${targetHost}" "echo connection-ok" 2>&1
       Write-Host "Connection test: $testOutput"
       if ($LASTEXITCODE -ne 0) {
         Write-Error "Cannot connect to ${targetUser}@${targetHost}. Check DEPLOY_PASSWORD and network access."
@@ -159,7 +158,7 @@ deploy:
         "if [ -d .git ]; then echo '$password' | sudo -S git remote set-url origin $repoUrl && echo '$password' | sudo -S git fetch origin $branch && echo '$password' | sudo -S git reset --hard origin/$branch; else echo '$password' | sudo -S git clone -b $branch $repoUrl .; fi"
       ) -join " && "
 
-      $gitOutput = & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" $gitScript 2>&1
+      $gitOutput = & $plink -batch -hostkey $hostKey -pw $password "${targetUser}@${targetHost}" $gitScript 2>&1
       $gitOutput | ForEach-Object { Write-Host $_ }
       if ($LASTEXITCODE -ne 0) {
         Write-Error "Git operations failed"; exit 1
@@ -177,7 +176,7 @@ deploy:
         "echo 'ALLOWED_ORIGINS set to:' && grep '^ALLOWED_ORIGINS=' .env"
       ) -join " && "
 
-      $envOutput = & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" $envScript 2>&1
+      $envOutput = & $plink -batch -hostkey $hostKey -pw $password "${targetUser}@${targetHost}" $envScript 2>&1
       $envOutput | ForEach-Object { Write-Host $_ }
       if ($LASTEXITCODE -ne 0) {
         Write-Error ".env setup failed"; exit 1
@@ -187,7 +186,7 @@ deploy:
       Write-Host "`n=== Step 3: npm ci ==="
       $npmScript = "cd $deployPath/blog-generator && echo '$password' | sudo -S npm ci --omit=dev 2>&1 | tail -5"
 
-      $npmOutput = & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" $npmScript 2>&1
+      $npmOutput = & $plink -batch -hostkey $hostKey -pw $password "${targetUser}@${targetHost}" $npmScript 2>&1
       $npmOutput | ForEach-Object { Write-Host $_ }
       if ($LASTEXITCODE -ne 0) {
         Write-Error "npm ci failed"; exit 1
@@ -203,7 +202,7 @@ deploy:
         "echo '$password' | sudo -S pm2 list | grep $pm2Name"
       ) -join " && "
 
-      $pm2Output = & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" $pm2Script 2>&1
+      $pm2Output = & $plink -batch -hostkey $hostKey -pw $password "${targetUser}@${targetHost}" $pm2Script 2>&1
       $pm2Output | ForEach-Object { Write-Host $_ }
       if ($LASTEXITCODE -ne 0) {
         Write-Error "PM2 deployment failed"; exit 1
@@ -213,12 +212,12 @@ deploy:
       Write-Host "`n=== Step 5: Health check on port $appPort ==="
       $healthScript = "sleep 5 && curl -sf http://localhost:$appPort/health --max-time 10"
 
-      $healthOutput = & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" $healthScript 2>&1
+      $healthOutput = & $plink -batch -hostkey $hostKey -pw $password "${targetUser}@${targetHost}" $healthScript 2>&1
       Write-Host "Health check response: $healthOutput"
 
       if ($LASTEXITCODE -ne 0) {
         Write-Host "Health check FAILED. Fetching PM2 logs..." -ForegroundColor Red
-        $logsOutput = & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" "echo '$password' | sudo -S pm2 logs $pm2Name --lines 30 --nostream 2>&1" 2>&1
+        $logsOutput = & $plink -batch -hostkey $hostKey -pw $password "${targetUser}@${targetHost}" "echo '$password' | sudo -S pm2 logs $pm2Name --lines 30 --nostream 2>&1" 2>&1
         $logsOutput | ForEach-Object { Write-Host $_ }
         Write-Error "Deployment health check failed on port $appPort"
         exit 1
