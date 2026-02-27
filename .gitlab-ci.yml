@@ -66,6 +66,22 @@ test:
       $env:NODE_ENV = "test"
       $env:OPENAI_API_KEY = "test-key"
       $env:FREEPIK_API_KEY = "test-key"
+      $env:TWITTER_API_KEY = "test-key"
+      $env:TWITTER_API_SECRET = "test-secret"
+      $env:TWITTER_ACCESS_TOKEN = "test-token"
+      $env:TWITTER_ACCESS_TOKEN_SECRET = "test-secret"
+      $env:TWITTER_BEARER_TOKEN = "test-bearer"
+      $env:INSTAGRAM_ACCESS_TOKEN = "test-token"
+      $env:INSTAGRAM_APP_ID = "test-id"
+      $env:INSTAGRAM_APP_SECRET = "test-secret"
+      $env:INSTAGRAM_BUSINESS_ACCOUNT_ID = "test-id"
+      $env:FACEBOOK_APP_ID = "test-id"
+      $env:FACEBOOK_APP_SECRET = "test-secret"
+      $env:FACEBOOK_PAGE_ACCESS_TOKEN = "test-token"
+      $env:FACEBOOK_PAGE_ID = "test-id"
+      $env:LINKEDIN_CLIENT_ID = "test-id"
+      $env:LINKEDIN_CLIENT_SECRET = "test-secret"
+      $env:LINKEDIN_ACCESS_TOKEN = "test-token"
 
       $existing = Get-NetTCPConnection -LocalPort 3891 -ErrorAction SilentlyContinue
       if ($existing) {
