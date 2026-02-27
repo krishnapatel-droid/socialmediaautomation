@@ -141,12 +141,15 @@ deploy:
         exit 1
       }
 
-      # --- Step 1: Git pull/clone ---
+      # --- Step 1: Git init/update (preserves untracked files like env) ---
       Write-Host "`n=== Step 1: Git clone/update ==="
       $gitScript = @(
         "echo '$password' | sudo -S mkdir -p $deployPath",
         "cd $deployPath",
-        "if [ -d .git ]; then echo '$password' | sudo -S git remote set-url origin $repoUrl && echo '$password' | sudo -S git fetch origin $branch && echo '$password' | sudo -S git reset --hard origin/$branch; else echo '$password' | sudo -S git clone -b $branch $repoUrl .; fi"
+        "echo '$password' | sudo -S git init",
+        "echo '$password' | sudo -S git remote set-url origin $repoUrl 2>/dev/null || echo '$password' | sudo -S git remote add origin $repoUrl",
+        "echo '$password' | sudo -S git fetch origin $branch",
+        "echo '$password' | sudo -S git reset --hard origin/$branch"
       ) -join " && "
 
       $gitOutput = & $plink -batch -hostkey $hostKey -pw $password "${targetUser}@${targetHost}" $gitScript 2>&1
