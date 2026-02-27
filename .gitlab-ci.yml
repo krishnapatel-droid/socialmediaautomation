@@ -139,10 +139,10 @@ deploy:
       Write-Host "  PM2    : $pm2Name"
       Write-Host "  Branch : $branch"
 
-      # Auto-accept SSH host key if not already cached, then verify connection
+      # Auto-accept SSH host key via cmd.exe raw pipe, then verify with -batch
       Write-Host "`n=== Testing SSH connection ==="
       Write-Host "Ensuring host key is cached..."
-      echo y | & "C:\Program Files\PuTTY\plink.exe" -pw $password "${targetUser}@${targetHost}" "echo host-key-cached" 2>&1 | Out-Null
+      cmd.exe /c "echo y | ""C:\Program Files\PuTTY\plink.exe"" -pw $password ${targetUser}@${targetHost} ""echo host-key-cached"""
 
       $testOutput = & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" "echo connection-ok" 2>&1
       Write-Host "Connection test: $testOutput"
