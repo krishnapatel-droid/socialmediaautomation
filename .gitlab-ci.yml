@@ -162,8 +162,8 @@ deploy:
       Write-Host "`n=== Step 2: Create .env from server env file ==="
       $envScript = @(
         "cd $deployPath/blog-generator",
-        "if [ ! -f env ]; then echo 'ERROR: env file not found at $deployPath/blog-generator/env'; exit 1; fi",
-        "echo '$password' | sudo -S cp env .env",
+        "if [ ! -f $deployPath/env ]; then echo 'ERROR: env file not found at $deployPath/env'; exit 1; fi",
+        "echo '$password' | sudo -S cp $deployPath/env .env",
         "echo '$password' | sudo -S sed -i 's/^PORT=.*/PORT=$appPort/' .env",
         "echo '$password' | sudo -S sed -i 's/^ALLOWED_ORIGINS=.*/ALLOWED_ORIGINS=http:\/\/localhost:$appPort,http:\/\/10.158.17.8:$appPort,https:\/\/sma.myonsitehealthcare.com/' .env",
         "echo '$password' | sudo -S sed -i 's/^NODE_ENV=.*/NODE_ENV=production/' .env",
