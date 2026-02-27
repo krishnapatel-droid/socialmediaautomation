@@ -139,14 +139,15 @@ deploy:
       Write-Host "  PM2    : $pm2Name"
       Write-Host "  Branch : $branch"
 
-      # Test SSH connection (host key must be cached on runner already)
+      # Auto-accept SSH host key if not already cached, then verify connection
       Write-Host "`n=== Testing SSH connection ==="
+      Write-Host "Ensuring host key is cached..."
+      echo y | & "C:\Program Files\PuTTY\plink.exe" -pw $password "${targetUser}@${targetHost}" "echo host-key-cached" 2>&1 | Out-Null
+
       $testOutput = & "C:\Program Files\PuTTY\plink.exe" -batch -pw $password "${targetUser}@${targetHost}" "echo connection-ok" 2>&1
       Write-Host "Connection test: $testOutput"
       if ($LASTEXITCODE -ne 0) {
-        Write-Host "CONNECTION FAILED. If host key not cached, run this ONCE on the runner manually:" -ForegroundColor Red
-        Write-Host "  echo y | & 'C:\Program Files\PuTTY\plink.exe' -pw PASSWORD ci-deploy@10.158.17.8 'echo ok'" -ForegroundColor Yellow
-        Write-Error "Cannot connect to ${targetUser}@${targetHost}"
+        Write-Error "Cannot connect to ${targetUser}@${targetHost}. Check DEPLOY_PASSWORD and network access."
         exit 1
       }
 
